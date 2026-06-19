@@ -516,12 +516,48 @@ const issueSections: IssueSection[] = [
 
 const allIssues = issueSections.flatMap((section) => section.issues);
 
-const nvidiaQuestions = [
-  "Can NVIDIA help preserve ESAs?",
-  "Can NVIDIA help standardize supply chain?",
-  "What capital, lease, or credit support is realistic?",
-  "What would make the NVIDIA thesis wrong?",
-];
+const nvidiaStrategySections = [
+  {
+    title: "AI Factory Platform",
+    label: "Supply-side",
+    copy:
+      "Modular AI factories, land, power, entitlements, NVIDIA reference design, capital formation, ESA risk sharing, seed-campus execution, and eventual capacity for supply-chain workloads.",
+  },
+  {
+    title: "Workbench / Physical Intelligence OS",
+    label: "Demand-side wedge",
+    copy:
+      "RFP ingestion, canonical warehouse data model, solution-design compiler, labor, space, throughput, CapEx / OpEx modeling, simulation-ready digital twins, and eventual live operating twins. NVIDIA's agentic / Omniverse architecture provides the enabling layer: local and enterprise graphs, simulation, AI analytics, learning systems, autonomous agent runtime, and AI factory execution.",
+  },
+] as const;
+
+const nvidiaConversationSignals = [
+  "NVIDIA is independently seeing the same warehouse and supply-chain gap: fragmented WMS, MES, PLC / control systems, sensors, robots, labor systems, and disconnected data sources.",
+  "NVIDIA's architecture is graph-centric: local agentic graph at the facility layer, enterprise graph at the network layer, semantic and causal relationships, simulation / digital twin, analytics / learning, and enterprise applications.",
+  "Workbench provides the workflow layer NVIDIA does not have: RFP ingestion, warehouse design, labor / space / throughput economics, simulation preparation, and customer-facing use cases.",
+  "Near-term collaboration should stay business-alignment first: Prologis, NVIDIA business-side leaders, Prologis data center team, Ventures / product, and Fulfillment IQ. Do not bring portfolio companies too early.",
+] as const;
+
+const nvidiaStrategicIssueGroups = [
+  {
+    title: "AI Factory Platform",
+    issues: [
+      "Can Prologis and NVIDIA pair AI factory capacity with identified supply-chain workloads rather than building generic compute capacity?",
+      "Can NVIDIA participation solve real bottlenecks: GPU capacity, reference design, workload credibility, procurement, and AI factory execution, rather than just adding brand value?",
+      "What structure prevents PLD from becoming NVIDIA's balance sheet while still giving customers turnkey access to intelligence?",
+    ],
+  },
+  {
+    title: "Workbench / Physical Intelligence OS",
+    issues: [
+      "Can Workbench prove the smallest valuable wedge: reducing RFP response cost, cycle time, and design risk for 3PLs?",
+      "Can historical anonymized RFP packages create the canonical warehouse data model without requiring live WMS, labor, throughput, sensor, or customer data in Phase 1?",
+      "How does Workbench use NVIDIA's agentic / Omniverse architecture to move from greenfield design to simulation, live operating twins, brownfield reverse-build, and agentic optimization?",
+      "What capabilities should NVIDIA provide versus what Prologis / Workbench must own?",
+      "Can the combined stack become a turnkey supply-chain intelligence platform that Blue Yonder, Manhattan, Altana, Crisp, robotics providers, and other ecosystem players plug into rather than compete with?",
+    ],
+  },
+] as const;
 
 const navItems = [
   ["Issue Map", "/"],
@@ -2154,18 +2190,78 @@ export function NvidiaStrategyPage() {
       <section className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
         <SectionHeader
           eyebrow="NVIDIA Strategy"
-          title="NVIDIA partnership thread"
-          copy="A working area for the NVIDIA partnership and AI factory thesis."
+          title="NVIDIA Strategy"
+          copy="A working area for the NVIDIA AI Factory platform thesis, Workbench demand-side wedge, and unresolved strategic questions."
         />
 
         <div className="mt-6 grid items-start gap-5 lg:grid-cols-[0.95fr_1.05fr]">
           <article className="rounded-md border border-zinc-200 bg-white p-6">
-            <h3 className="text-lg font-semibold">NVIDIA Discussion from June 10</h3>
-            <p className="mt-4 text-sm leading-7 text-zinc-700">
-              NVIDIA may help address ESA preservation, supply-chain
-              standardization, reference design, capital formation, and
-              ecosystem demand. The structure remains unresolved.
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              Strategic Synthesis
             </p>
+            <h3 className="mt-2 text-lg font-semibold">
+              AI Factories + Workbench
+            </h3>
+            <p className="mt-4 text-sm leading-7 text-zinc-700">
+              AI factories are not the end opportunity. They are the production layer
+              for intelligence. The larger strategic question is where that
+              intelligence gets consumed. Prologis may be able to participate on
+              both sides: supply-side AI Factory infrastructure that produces
+              intelligence, and demand-side warehouse / logistics systems that
+              consume intelligence through simulation, optimization, robotics,
+              automation, and agentic operations. Workbench is the first practical
+              wedge because it turns messy warehouse inputs into a canonical
+              operating model and simulation-ready digital twin.
+            </p>
+            <div className="mt-5 grid gap-3">
+              {nvidiaStrategySections.map((lane) => (
+                <article
+                  className="rounded border border-zinc-200 bg-zinc-50 p-4"
+                  key={lane.title}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <h4 className="text-sm font-semibold text-zinc-900">
+                      {lane.title}
+                    </h4>
+                    <span className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500">
+                      {lane.label}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-sm leading-6 text-zinc-700">
+                    {lane.copy}
+                  </p>
+                </article>
+              ))}
+            </div>
+            <div className="mt-5 rounded border border-zinc-200 bg-[#fbfbf8] p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                Why this matters
+              </p>
+              <p className="mt-2 text-sm leading-6 text-zinc-700">
+                If intelligence becomes an always-on utility, demand will not be
+                driven mainly by people prompting chatbots. It will be driven by
+                machines, agents, robots, warehouses, supply chains, transportation
+                networks, and enterprise systems continuously consuming cognition,
+                memory, simulation, and optimization. That is why Workbench
+                matters: it is a practical way to create industrial demand for
+                intelligence.
+              </p>
+            </div>
+            <div className="mt-5 rounded border border-zinc-200 bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                What changed from the NVIDIA conversation
+              </p>
+              <div className="mt-3 space-y-3">
+                {nvidiaConversationSignals.map((signal) => (
+                  <p
+                    className="rounded border border-zinc-200 bg-zinc-50 p-3 text-sm leading-6 text-zinc-700"
+                    key={signal}
+                  >
+                    {signal}
+                  </p>
+                ))}
+              </div>
+            </div>
           </article>
 
           <article className="rounded-md border border-zinc-200 bg-white p-6">
@@ -2217,15 +2313,40 @@ export function NvidiaStrategyPage() {
         </div>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
-          <h3 className="text-lg font-semibold">Key Questions</h3>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {nvidiaQuestions.map((question) => (
-              <p
-                className="rounded border border-zinc-200 bg-zinc-50 p-4 text-sm leading-6 text-zinc-700"
-                key={question}
+          <div className="rounded border border-zinc-200 bg-[#fbfbf8] p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
+              Positioning discipline
+            </p>
+            <p className="mt-2 text-sm leading-6 text-zinc-700">
+              Workbench should be treated as the first rung, not the whole ladder.
+              Prologis should start with physical infrastructure and data-access
+              advantages, earn the right to build a simulation layer, and only
+              later pursue broader network orchestration. The strategy is strongest
+              when the practical wedge and the larger platform thesis reinforce
+              each other.
+            </p>
+          </div>
+          <h3 className="text-lg font-semibold">Strategic Issues to Pressure-Test</h3>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            {nvidiaStrategicIssueGroups.map((group) => (
+              <article
+                className="rounded border border-zinc-200 bg-zinc-50 p-4"
+                key={group.title}
               >
-                {question}
-              </p>
+                <h4 className="text-sm font-semibold text-zinc-900">
+                  {group.title}
+                </h4>
+                <div className="mt-3 space-y-3">
+                  {group.issues.map((issue) => (
+                    <p
+                      className="rounded border border-zinc-200 bg-white p-3 text-sm leading-6 text-zinc-700"
+                      key={issue}
+                    >
+                      {issue}
+                    </p>
+                  ))}
+                </div>
+              </article>
             ))}
           </div>
         </article>
