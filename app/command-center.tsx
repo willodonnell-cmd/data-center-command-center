@@ -123,6 +123,12 @@ type Collection = {
   updatedAt: string;
 };
 
+type AdvisorMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+};
+
 type CollectionsState = Record<string, Collection>;
 
 const enrichmentStorageKey = "data-center-command-center-enrichment-v1";
@@ -132,6 +138,7 @@ const collectionsStorageKey = "data-center-command-center-collections-v1";
 const contentOverridesStorageKey = "data-center-command-center-content-overrides-v1";
 const manualIssuesStorageKey = "data-center-command-center-manual-issues-v1";
 const manualSectionsStorageKey = "data-center-command-center-manual-sections-v1";
+const aiAdvisorStorageKey = "data-center-command-center-ai-advisor-v1";
 
 const issueSections: IssueSection[] = [
   {
@@ -1398,8 +1405,214 @@ export function PageShell({
         </div>
       </header>
       {children}
+      {activePath !== "/admin" ? <AIAdvisorWidget pageLabel={labelForPath(activePath)} /> : null}
     </main>
   );
+}
+
+const advisorStarterPrompts = [
+  "What does this AI factory thesis unlock beyond data centers?",
+  "Where is the real strategic bottleneck?",
+  "What would make this a platform, not just a property strategy?",
+];
+
+function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<AdvisorMessage[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const stored = window.localStorage.getItem(aiAdvisorStorageKey);
+      if (!stored) return [];
+      const parsed = JSON.parse(stored) as AdvisorMessage[];
+      return parsed.filter(
+        (message) =>
+          typeof message.id === "string" &&
+          (message.role === "user" || message.role === "assistant") &&
+          typeof message.content === "string",
+      );
+    } catch {
+      return [];
+    }
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(aiAdvisorStorageKey, JSON.stringify(messages.slice(-20)));
+    } catch {
+      // Local persistence is helpful, but the advisor should keep working without it.
+    }
+  }, [messages]);
+
+  async function sendMessage(messageText = input) {
+    const trimmed = messageText.trim();
+    if (!trimmed || loading) return;
+
+    const messageIndex = messages.length;
+    const userMessage: AdvisorMessage = {
+      id: `user-${messageIndex}`,
+      role: "user",
+      content: trimmed,
+    };
+    const nextMessages = [...messages, userMessage];
+
+    setMessages(nextMessages);
+    setInput("");
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("/api/ai-advisor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: trimmed,
+          messages: messages.slice(-6),
+          pageContext: {
+            label: pageLabel,
+          },
+        }),
+      });
+      const data = (await response.json()) as { reply?: string; error?: string };
+
+      if (!response.ok || !data.reply) {
+        throw new Error(data.error || "AI Advisor is unavailable.");
+      }
+
+      setMessages([
+        ...nextMessages,
+        {
+          id: `assistant-${messageIndex}`,
+          role: "assistant",
+          content: data.reply,
+        },
+      ]);
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : "AI Advisor is unavailable.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="fixed right-5 top-24 z-50 flex flex-col items-end gap-3 lg:right-8">
+      {open ? (
+        <section className="flex max-h-[min(38rem,calc(100vh-6rem))] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-md border border-zinc-200 bg-[#fbfaf6] shadow-2xl shadow-zinc-950/15">
+          <div className="border-b border-zinc-200 px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-950">AI Advisor</h2>
+                <p className="mt-0.5 text-xs font-medium text-zinc-600">
+                  AI Factory & Physical AI Strategy Partner
+                </p>
+              </div>
+              <button
+                aria-label="Close AI Advisor"
+                className="rounded border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                onClick={() => setOpen(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <p className="mt-2 text-[11px] leading-4 text-zinc-500">
+              Fictional internal strategy advisor. Not an official NVIDIA representative.
+            </p>
+          </div>
+
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+            {messages.length ? (
+              messages.map((message) => (
+                <div
+                  className={`rounded-md border px-3 py-2 text-sm leading-5 ${
+                    message.role === "assistant"
+                      ? "border-zinc-200 bg-white text-zinc-800"
+                      : "border-zinc-900 bg-zinc-950 text-white"
+                  }`}
+                  key={message.id}
+                >
+                  {message.content}
+                </div>
+              ))
+            ) : (
+              <div className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm leading-5 text-zinc-700">
+                Start with the strategic bottleneck. Keep it concrete.
+              </div>
+            )}
+            {loading ? (
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-zinc-500">
+                Thinking
+              </p>
+            ) : null}
+            {error ? (
+              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="border-t border-zinc-200 px-4 py-3">
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {advisorStarterPrompts.map((prompt) => (
+                <button
+                  className="rounded border border-zinc-200 bg-white px-2 py-1 text-left text-[11px] font-medium leading-4 text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                  disabled={loading}
+                  key={prompt}
+                  onClick={() => sendMessage(prompt)}
+                  type="button"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+            <form
+              className="flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                sendMessage();
+              }}
+            >
+              <label className="sr-only" htmlFor="ai-advisor-input">
+                Message AI Advisor
+              </label>
+              <input
+                className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                id="ai-advisor-input"
+                onChange={(event) => setInput(event.target.value)}
+                placeholder="Ask the strategic question..."
+                value={input}
+              />
+              <button
+                className="rounded bg-zinc-950 px-3 py-2 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+                disabled={loading || !input.trim()}
+                type="submit"
+              >
+                Send
+              </button>
+            </form>
+          </div>
+        </section>
+      ) : null}
+
+      <button
+        aria-expanded={open}
+        aria-label={open ? "Close AI Advisor" : "Open AI Advisor"}
+        className="h-16 w-16 overflow-hidden rounded-full border border-zinc-300 bg-white bg-cover bg-center shadow-lg shadow-zinc-950/15 outline-none transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f5f4ef]"
+        onClick={() => setOpen((current) => !current)}
+        style={{ backgroundImage: "url('/jensen-avatar.png')" }}
+        type="button"
+      />
+    </div>
+  );
+}
+
+function labelForPath(path: string) {
+  if (path === "/nvidia-strategy") return "NVIDIA Strategy";
+  if (path === "/notes") return "Notes";
+  if (path === "/issue-map" || path === "/") return "Issue Map";
+  return "Command Center";
 }
 
 function CommandCenterSearch() {
@@ -1639,7 +1852,6 @@ export function IssueMapPage() {
   const presentationMode = presentationState?.mode === "issue-map";
   const currentPath = pathname === "/issue-map" ? "/issue-map" : "/";
   const exitHref = currentPath;
-  const presentHref = `${currentPath}?present=issue-map`;
   const collectionList = useMemo(() => orderedCollections(collections), [collections]);
   const compactedManualIssues = useMemo(
     () => compactManualIssues(manualIssues),
@@ -1813,14 +2025,6 @@ export function IssueMapPage() {
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-600">
                   June 10 issue map for Damon and Will to build out over time.
                 </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 outline-none transition hover:border-zinc-500 hover:text-zinc-950 focus-visible:ring-2 focus-visible:ring-zinc-900"
-                  href={presentHref}
-                >
-                  Present
-                </Link>
               </div>
             </div>
 
@@ -2562,12 +2766,6 @@ export function NotesPage() {
                         </p>
                       </div>
                         <div className="flex flex-wrap gap-2">
-                          <Link
-                            className="rounded border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 outline-none transition hover:border-zinc-500 hover:text-zinc-950 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
-                            href={`/notes?present=collection&collection=${collection.id}`}
-                          >
-                            Present collection
-                          </Link>
                           {editingCollectionId === collection.id ? (
                             <button
                               className="rounded border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 outline-none transition hover:border-zinc-500 hover:text-zinc-950 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
