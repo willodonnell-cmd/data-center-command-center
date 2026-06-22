@@ -20,6 +20,7 @@ const allowedStateKeys = new Set([
   "data-center-command-center-nvidia-section-notes-v1",
   "data-center-command-center-nvidia-editable-boxes-v1",
   "data-center-command-center-nvidia-hidden-context-items-v1",
+  "data-center-command-center-nvidia-context-order-v1",
 ]);
 
 function getD1() {

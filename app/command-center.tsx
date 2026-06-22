@@ -200,6 +200,7 @@ const aiAdvisorStorageKey = "data-center-command-center-ai-advisor-v1";
 const nvidiaSectionNotesStorageKey = "data-center-command-center-nvidia-section-notes-v1";
 const nvidiaEditableBoxesStorageKey = "data-center-command-center-nvidia-editable-boxes-v1";
 const nvidiaHiddenContextItemsStorageKey = "data-center-command-center-nvidia-hidden-context-items-v1";
+const nvidiaContextOrderStorageKey = "data-center-command-center-nvidia-context-order-v1";
 const nvidiaContextUpdatedEvent = "data-center-command-center-nvidia-context-updated";
 
 const mcpSeededNvidiaContextItems: NvidiaContextItem[] = [
@@ -1507,10 +1508,32 @@ function mergeNvidiaContextItems(
   ];
 }
 
+function sortNvidiaContextItemsByOrder(
+  items: NvidiaContextItem[],
+  orderedItemIds: string[],
+) {
+  if (!orderedItemIds.length) return items;
+
+  const orderById = new Map(orderedItemIds.map((itemId, index) => [itemId, index]));
+  return [...items].sort((firstItem, secondItem) => {
+    const firstOrder = orderById.get(firstItem.id);
+    const secondOrder = orderById.get(secondItem.id);
+
+    if (firstOrder === undefined && secondOrder === undefined) return 0;
+    if (firstOrder === undefined) return 1;
+    if (secondOrder === undefined) return -1;
+    return firstOrder - secondOrder;
+  });
+}
+
 function useNvidiaContextLibrary() {
   const [items, setItems] = useState<NvidiaContextItem[]>(mcpSeededNvidiaContextItems);
   const [hiddenItemIds, setHiddenItemIds] = useSharedJsonState<string[]>(
     nvidiaHiddenContextItemsStorageKey,
+    [],
+  );
+  const [orderedItemIds, setOrderedItemIds] = useSharedJsonState<string[]>(
+    nvidiaContextOrderStorageKey,
     [],
   );
   const [loading, setLoading] = useState(true);
@@ -1533,10 +1556,13 @@ function useNvidiaContextLibrary() {
 
       const serverItems = (data.documents ?? []).filter(isNvidiaContextItem);
       setItems((current) =>
-        mergeNvidiaContextItems(
-          mergeNvidiaContextItems(serverItems, mcpSeededNvidiaContextItems),
-          current,
-        ).filter((item) => !hiddenItemIds.includes(item.id)),
+        sortNvidiaContextItemsByOrder(
+          mergeNvidiaContextItems(
+            mergeNvidiaContextItems(serverItems, mcpSeededNvidiaContextItems),
+            current,
+          ).filter((item) => !hiddenItemIds.includes(item.id)),
+          orderedItemIds,
+        ),
       );
     } catch (loadError) {
       const message =
@@ -1548,7 +1574,7 @@ function useNvidiaContextLibrary() {
     } finally {
       setLoading(false);
     }
-  }, [hiddenItemIds]);
+  }, [hiddenItemIds, orderedItemIds]);
 
   useEffect(() => {
     const loadItems = window.setTimeout(() => {
@@ -1561,14 +1587,17 @@ function useNvidiaContextLibrary() {
   useEffect(() => {
     const syncSeededItems = window.setTimeout(() => {
       setItems((current) =>
-        mergeNvidiaContextItems(mcpSeededNvidiaContextItems, current).filter(
-          (item) => !hiddenItemIds.includes(item.id),
+        sortNvidiaContextItemsByOrder(
+          mergeNvidiaContextItems(mcpSeededNvidiaContextItems, current).filter(
+            (item) => !hiddenItemIds.includes(item.id),
+          ),
+          orderedItemIds,
         ),
       );
     }, 0);
 
     return () => window.clearTimeout(syncSeededItems);
-  }, [hiddenItemIds]);
+  }, [hiddenItemIds, orderedItemIds]);
 
   useEffect(() => {
     function syncContextItem(event: Event) {
@@ -1576,14 +1605,17 @@ function useNvidiaContextLibrary() {
       if (!item?.id) return;
       setItems((current) =>
         current.some((candidate) => candidate.id === item.id)
-          ? current
+          ? sortNvidiaContextItemsByOrder(current, orderedItemIds)
           : [item, ...current],
+      );
+      setOrderedItemIds((current) =>
+        current.includes(item.id) ? current : [item.id, ...current],
       );
     }
 
     window.addEventListener(nvidiaContextUpdatedEvent, syncContextItem);
     return () => window.removeEventListener(nvidiaContextUpdatedEvent, syncContextItem);
-  }, []);
+  }, [orderedItemIds, setOrderedItemIds]);
 
   async function addContextItem({
     file,
@@ -1615,11 +1647,17 @@ function useNvidiaContextLibrary() {
       throw new Error(data.error || "Could not upload file to SharePoint.");
     }
 
-    setItems((current) => [data.document as NvidiaContextItem, ...current]);
-    window.dispatchEvent(
-      new CustomEvent(nvidiaContextUpdatedEvent, { detail: data.document }),
+    const uploadedItem = data.document;
+    setItems((current) => [uploadedItem, ...current]);
+    setOrderedItemIds((current) =>
+      current.includes(uploadedItem.id)
+        ? current
+        : [uploadedItem.id, ...current],
     );
-    return data.document as NvidiaContextItem;
+    window.dispatchEvent(
+      new CustomEvent(nvidiaContextUpdatedEvent, { detail: uploadedItem }),
+    );
+    return uploadedItem;
   }
 
   function addLocalContextItem(item: NvidiaContextDraftItem) {
@@ -1632,6 +1670,9 @@ function useNvidiaContextLibrary() {
       uploadedBy: "Local pending MCP sync",
     };
     setItems((current) => [nextItem, ...current]);
+    setOrderedItemIds((current) =>
+      current.includes(nextItem.id) ? current : [nextItem.id, ...current],
+    );
     window.dispatchEvent(
       new CustomEvent(nvidiaContextUpdatedEvent, { detail: nextItem }),
     );
@@ -1643,6 +1684,24 @@ function useNvidiaContextLibrary() {
     setHiddenItemIds((current) =>
       current.includes(itemId) ? current : [...current, itemId],
     );
+    setOrderedItemIds((current) => current.filter((orderedItemId) => orderedItemId !== itemId));
+  }
+
+  function reorderContextItem(sourceItemId: string, targetItemId: string) {
+    if (sourceItemId === targetItemId) return;
+
+    setItems((current) => {
+      const sourceIndex = current.findIndex((item) => item.id === sourceItemId);
+      const targetIndex = current.findIndex((item) => item.id === targetItemId);
+
+      if (sourceIndex < 0 || targetIndex < 0) return current;
+
+      const nextItems = [...current];
+      const [movedItem] = nextItems.splice(sourceIndex, 1);
+      nextItems.splice(targetIndex, 0, movedItem);
+      setOrderedItemIds(nextItems.map((item) => item.id));
+      return nextItems;
+    });
   }
 
   return [
@@ -1653,6 +1712,7 @@ function useNvidiaContextLibrary() {
     error,
     addLocalContextItem,
     deleteContextItem,
+    reorderContextItem,
   ] as const;
 }
 
@@ -2997,6 +3057,7 @@ export function NvidiaStrategyPage() {
     nvidiaContextError,
     addLocalNvidiaContextItem,
     deleteNvidiaContextItem,
+    reorderNvidiaContextItem,
   ] = useNvidiaContextLibrary();
   const [followUp, setPriority] = useFollowUp();
   const [collections, , , , toggleCollectionItem] = useCollections();
@@ -3007,6 +3068,7 @@ export function NvidiaStrategyPage() {
   const [contextText, setContextText] = useState("");
   const [contextUploadError, setContextUploadError] = useState("");
   const [contextUploading, setContextUploading] = useState(false);
+  const [draggedNvidiaContextId, setDraggedNvidiaContextId] = useState("");
   const nvidiaNotes = useMemo(
     () => notes.filter((note) => note.tag === "NVIDIA Strategy"),
     [notes],
@@ -3364,6 +3426,9 @@ export function NvidiaStrategyPage() {
                   NVIDIA documents and saved outputs
                 </h4>
                 <div className="flex items-center gap-3">
+                  <span className="hidden text-xs font-medium text-zinc-400 sm:inline">
+                    Admin: drag cards to reorder
+                  </span>
                   <span className="text-xs font-medium text-zinc-500">
                     {nvidiaContextItems.length} item{nvidiaContextItems.length === 1 ? "" : "s"}
                   </span>
@@ -3389,8 +3454,28 @@ export function NvidiaStrategyPage() {
               <div className="mt-3 grid gap-3">
                 {nvidiaContextItems.map((item) => (
                   <article
+                    draggable
+                    onDragEnd={() => setDraggedNvidiaContextId("")}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                    }}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", item.id);
+                      setDraggedNvidiaContextId(item.id);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const sourceItemId =
+                        event.dataTransfer.getData("text/plain") || draggedNvidiaContextId;
+                      if (sourceItemId) reorderNvidiaContextItem(sourceItemId, item.id);
+                      setDraggedNvidiaContextId("");
+                    }}
                     className={`rounded-md border p-4 transition ${
-                      highlightedItemId === getNvidiaContextAnchorId(item)
+                      draggedNvidiaContextId === item.id
+                        ? "border-zinc-300 bg-zinc-50 opacity-70"
+                        : highlightedItemId === getNvidiaContextAnchorId(item)
                         ? "border-zinc-900 bg-[#fbfbf8] shadow-sm"
                         : "border-zinc-200 bg-white hover:border-zinc-300"
                     }`}
@@ -3398,8 +3483,13 @@ export function NvidiaStrategyPage() {
                     key={item.id}
                   >
                     <div className="flex gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-zinc-200 bg-zinc-50 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
-                        {item.fileName.split(".").pop()?.slice(0, 4) || "DOC"}
+                      <div className="flex shrink-0 flex-col items-center gap-2">
+                        <span className="cursor-grab rounded border border-zinc-200 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                          Drag
+                        </span>
+                        <div className="flex h-11 w-11 items-center justify-center rounded border border-zinc-200 bg-zinc-50 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
+                          {item.fileName.split(".").pop()?.slice(0, 4) || "DOC"}
+                        </div>
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
