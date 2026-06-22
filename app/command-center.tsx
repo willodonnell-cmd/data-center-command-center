@@ -96,6 +96,26 @@ type Note = {
   editedBy?: string;
 };
 
+type NvidiaContextScope = "context-only" | "library-and-context";
+
+type NvidiaContextItemType = "file" | "advisor-output";
+
+type NvidiaContextItem = {
+  id: string;
+  title: string;
+  type: NvidiaContextItemType;
+  scope: NvidiaContextScope;
+  contextText?: string;
+  fileName?: string;
+  fileSize?: number;
+  fileType?: string;
+  sourcePath?: string;
+  sourceLabel?: string;
+  createdAt: string;
+  updatedAt: string;
+  editedBy?: string;
+};
+
 type SearchResult = {
   id: string;
   title: string;
@@ -139,6 +159,53 @@ const contentOverridesStorageKey = "data-center-command-center-content-overrides
 const manualIssuesStorageKey = "data-center-command-center-manual-issues-v1";
 const manualSectionsStorageKey = "data-center-command-center-manual-sections-v1";
 const aiAdvisorStorageKey = "data-center-command-center-ai-advisor-v1";
+const nvidiaContextStorageKey = "data-center-command-center-nvidia-context-v1";
+const nvidiaContextUpdatedEvent = "data-center-command-center-nvidia-context-updated";
+
+const seededNvidiaContextItems: NvidiaContextItem[] = [
+  {
+    id: "seed-infrastructure-intelligent-economy-v5",
+    title: "Infrastructure for the Intelligent Economy v5",
+    type: "file",
+    scope: "library-and-context",
+    fileName: "Infrastructure_for_the_Intelligent_Economy_v5.docx",
+    sourcePath: "/Users/willodonnell/Desktop/Infrastructure_for_the_Intelligent_Economy_v5.docx",
+    sourceLabel: "Seeded NVIDIA library document",
+    contextText:
+      "Reference document for the NVIDIA AI factory thesis and the broader infrastructure-for-intelligence vision.",
+    createdAt: "2026-06-19T00:00:00.000Z",
+    updatedAt: "2026-06-19T00:00:00.000Z",
+    editedBy: "Seed",
+  },
+  {
+    id: "seed-seven-lenses",
+    title: "Seven Lenses",
+    type: "file",
+    scope: "library-and-context",
+    fileName: "Seven_Lenses.docx",
+    sourcePath: "/Users/willodonnell/Desktop/Seven_Lenses.docx",
+    sourceLabel: "Seeded NVIDIA library document",
+    contextText:
+      "Reference document for shaping the NVIDIA vision through multiple strategic lenses.",
+    createdAt: "2026-06-19T00:00:00.000Z",
+    updatedAt: "2026-06-19T00:00:00.000Z",
+    editedBy: "Seed",
+  },
+  {
+    id: "seed-the-long-fuse-1",
+    title: "The Long Fuse 1",
+    type: "file",
+    scope: "library-and-context",
+    fileName: "The_Long_Fuse_1.docx",
+    sourcePath: "/Users/willodonnell/Desktop/The_Long_Fuse_1.docx",
+    sourceLabel: "Seeded NVIDIA library document",
+    contextText:
+      "Reference document for long-range strategic framing around AI infrastructure, demand formation, and platform timing.",
+    createdAt: "2026-06-19T00:00:00.000Z",
+    updatedAt: "2026-06-19T00:00:00.000Z",
+    editedBy: "Seed",
+  },
+];
 
 const issueSections: IssueSection[] = [
   {
@@ -531,7 +598,7 @@ const nvidiaStrategySections = [
       "Modular AI factories, land, power, entitlements, NVIDIA reference design, capital formation, ESA risk sharing, seed-campus execution, and eventual capacity for supply-chain workloads.",
   },
   {
-    title: "Workbench / Physical Intelligence OS",
+    title: "Simulation Engine / Physical Intelligence OS",
     label: "Demand-side wedge",
     copy:
       "RFP ingestion, canonical warehouse data model, solution-design compiler, labor, space, throughput, CapEx / OpEx modeling, simulation-ready digital twins, and eventual live operating twins. NVIDIA's agentic / Omniverse architecture provides the enabling layer: local and enterprise graphs, simulation, AI analytics, learning systems, autonomous agent runtime, and AI factory execution.",
@@ -541,7 +608,7 @@ const nvidiaStrategySections = [
 const nvidiaConversationSignals = [
   "NVIDIA is independently seeing the same warehouse and supply-chain gap: fragmented WMS, MES, PLC / control systems, sensors, robots, labor systems, and disconnected data sources.",
   "NVIDIA's architecture is graph-centric: local agentic graph at the facility layer, enterprise graph at the network layer, semantic and causal relationships, simulation / digital twin, analytics / learning, and enterprise applications.",
-  "Workbench provides the workflow layer NVIDIA does not have: RFP ingestion, warehouse design, labor / space / throughput economics, simulation preparation, and customer-facing use cases.",
+  "Simulation Engine provides the workflow layer NVIDIA does not have: RFP ingestion, warehouse design, labor / space / throughput economics, simulation preparation, and customer-facing use cases.",
   "Near-term collaboration should stay business-alignment first: Prologis, NVIDIA business-side leaders, Prologis data center team, Ventures / product, and Fulfillment IQ. Do not bring portfolio companies too early.",
 ] as const;
 
@@ -555,12 +622,12 @@ const nvidiaStrategicIssueGroups = [
     ],
   },
   {
-    title: "Workbench / Physical Intelligence OS",
+    title: "Simulation Engine / Physical Intelligence OS",
     issues: [
-      "Can Workbench prove the smallest valuable wedge: reducing RFP response cost, cycle time, and design risk for 3PLs?",
+      "Can Simulation Engine prove the smallest valuable wedge: reducing RFP response cost, cycle time, and design risk for 3PLs?",
       "Can historical anonymized RFP packages create the canonical warehouse data model without requiring live WMS, labor, throughput, sensor, or customer data in Phase 1?",
-      "How does Workbench use NVIDIA's agentic / Omniverse architecture to move from greenfield design to simulation, live operating twins, brownfield reverse-build, and agentic optimization?",
-      "What capabilities should NVIDIA provide versus what Prologis / Workbench must own?",
+      "How does Simulation Engine use NVIDIA's agentic / Omniverse architecture to move from greenfield design to simulation, live operating twins, brownfield reverse-build, and agentic optimization?",
+      "What capabilities should NVIDIA provide versus what Prologis / Simulation Engine must own?",
       "Can the combined stack become a turnkey supply-chain intelligence platform that Blue Yonder, Manhattan, Altana, Crisp, robotics providers, and other ecosystem players plug into rather than compete with?",
     ],
   },
@@ -842,13 +909,20 @@ function formatTimestamp(timestamp: string) {
   const parsedDate = new Date(timestamp);
   return Number.isNaN(parsedDate.getTime())
     ? timestamp
-    : parsedDate.toLocaleString([], {
+    : new Intl.DateTimeFormat("en-US", {
         year: "numeric",
         month: "short",
         day: "numeric",
         hour: "numeric",
         minute: "2-digit",
-      });
+        timeZone: "UTC",
+      }).format(parsedDate);
+}
+
+function formatFileSize(size: number) {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getIssueAnchorId(issue: Issue) {
@@ -857,6 +931,10 @@ function getIssueAnchorId(issue: Issue) {
 
 function getNoteAnchorId(note: Note) {
   return `note-${note.id}`;
+}
+
+function getNvidiaContextAnchorId(item: NvidiaContextItem) {
+  return `nvidia-context-${item.id}`;
 }
 
 function getIssueFollowUpKey(issue: Issue) {
@@ -963,6 +1041,7 @@ function buildSearchResults(
   contentOverrides: Record<string, IssueContentOverride>,
   manualIssues: ManualIssue[],
   manualSections: ManualSection[],
+  nvidiaContextItems: NvidiaContextItem[] = [],
 ) {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return [];
@@ -1103,6 +1182,32 @@ function buildSearchResults(
     });
   });
 
+  nvidiaContextItems.forEach((item) => {
+    const searchableParts = [
+      item.title,
+      item.fileName ?? "",
+      item.contextText ?? "",
+      item.sourceLabel ?? "",
+      item.sourcePath ?? "",
+    ].filter((part) => part.trim());
+    const matchingPart = searchableParts.find((part) =>
+      part.toLowerCase().includes(normalizedQuery),
+    );
+
+    if (matchingPart) {
+      results.push({
+        id: `nvidia-context-${item.id}`,
+        title: item.title,
+        section:
+          item.scope === "library-and-context"
+            ? "NVIDIA Library + Context"
+            : "NVIDIA Context",
+        href: `/nvidia-strategy#${getNvidiaContextAnchorId(item)}`,
+        excerpt: createSearchExcerpt(matchingPart, query),
+      });
+    }
+  });
+
   return results;
 }
 
@@ -1230,6 +1335,76 @@ function useNotes() {
   }, [notes]);
 
   return [notes, setNotes] as const;
+}
+
+function useNvidiaContextLibrary() {
+  const [items, setItems] = useState<NvidiaContextItem[]>(seededNvidiaContextItems);
+  const [loadedStoredItems, setLoadedStoredItems] = useState(false);
+
+  useEffect(() => {
+    const syncStoredItems = window.setTimeout(() => {
+      try {
+        const stored = localStorage.getItem(nvidiaContextStorageKey);
+        if (stored) {
+          const parsed = JSON.parse(stored) as NvidiaContextItem[];
+          const seededIds = new Set(seededNvidiaContextItems.map((item) => item.id));
+          const userItems = parsed.filter((item) => !seededIds.has(item.id));
+          setItems([...seededNvidiaContextItems, ...userItems]);
+        }
+      } catch {
+        setItems(seededNvidiaContextItems);
+      } finally {
+        setLoadedStoredItems(true);
+      }
+    }, 0);
+
+    return () => window.clearTimeout(syncStoredItems);
+  }, []);
+
+  useEffect(() => {
+    if (!loadedStoredItems) return;
+    localStorage.setItem(nvidiaContextStorageKey, JSON.stringify(items));
+  }, [items, loadedStoredItems]);
+
+  useEffect(() => {
+    function syncContextItem(event: Event) {
+      const item = (event as CustomEvent<NvidiaContextItem>).detail;
+      if (!item?.id) return;
+      setItems((current) =>
+        current.some((candidate) => candidate.id === item.id)
+          ? current
+          : [item, ...current],
+      );
+    }
+
+    window.addEventListener(nvidiaContextUpdatedEvent, syncContextItem);
+    return () => window.removeEventListener(nvidiaContextUpdatedEvent, syncContextItem);
+  }, []);
+
+  function addContextItem(
+    item: Omit<NvidiaContextItem, "id" | "createdAt" | "updatedAt">,
+  ) {
+    const now = new Date().toISOString();
+    const nextItem: NvidiaContextItem = {
+      ...item,
+      id: crypto.randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    setItems((current) => [nextItem, ...current]);
+    window.dispatchEvent(
+      new CustomEvent(nvidiaContextUpdatedEvent, { detail: nextItem }),
+    );
+    return nextItem;
+  }
+
+  function removeContextItem(itemId: string) {
+    const seededIds = new Set(seededNvidiaContextItems.map((item) => item.id));
+    if (seededIds.has(itemId)) return;
+    setItems((current) => current.filter((item) => item.id !== itemId));
+  }
+
+  return [items, addContextItem, removeContextItem] as const;
 }
 
 function useFollowUp() {
@@ -1419,6 +1594,7 @@ const advisorStarterPrompts = [
 function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
+  const [, addNvidiaContextItem] = useNvidiaContextLibrary();
   const [messages, setMessages] = useState<AdvisorMessage[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -1437,6 +1613,7 @@ function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [savedMessageId, setSavedMessageId] = useState("");
 
   useEffect(() => {
     try {
@@ -1496,6 +1673,20 @@ function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
     }
   }
 
+  function saveAdvisorOutput(message: AdvisorMessage) {
+    if (message.role !== "assistant" || pageLabel !== "NVIDIA Strategy") return;
+    addNvidiaContextItem({
+      title: `AI Advisor output - ${formatTimestamp(new Date().toISOString())}`,
+      type: "advisor-output",
+      scope: "library-and-context",
+      contextText: message.content,
+      sourceLabel: "AI Advisor",
+      editedBy: "Admin",
+    });
+    setSavedMessageId(message.id);
+    window.setTimeout(() => setSavedMessageId(""), 2200);
+  }
+
   return (
     <div className="fixed right-5 top-24 z-50 flex flex-col items-end gap-3 lg:right-8">
       {open ? (
@@ -1533,7 +1724,18 @@ function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
                   }`}
                   key={message.id}
                 >
-                  {message.content}
+                  <p>{message.content}</p>
+                  {message.role === "assistant" && pageLabel === "NVIDIA Strategy" ? (
+                    <button
+                      className="mt-2 rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs font-medium text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                      onClick={() => saveAdvisorOutput(message)}
+                      type="button"
+                    >
+                      {savedMessageId === message.id
+                        ? "Saved to NVIDIA context"
+                        : "Save to NVIDIA context"}
+                    </button>
+                  ) : null}
                 </div>
               ))
             ) : (
@@ -1621,6 +1823,7 @@ function CommandCenterSearch() {
   const [manualIssues] = useManualIssues();
   const [manualSections] = useManualSections();
   const [notes] = useNotes();
+  const [nvidiaContextItems] = useNvidiaContextLibrary();
   const [followUp] = useFollowUp();
   const [collections] = useCollections();
   const [query, setQuery] = useState("");
@@ -1637,8 +1840,9 @@ function CommandCenterSearch() {
         contentOverrides,
         manualIssues,
         manualSections,
+        nvidiaContextItems,
       ),
-    [query, enrichment, notes, followUp, collections, contentOverrides, manualIssues, manualSections],
+    [query, enrichment, notes, followUp, collections, contentOverrides, manualIssues, manualSections, nvidiaContextItems],
   );
   const trimmedQuery = query.trim();
   const showPanel = focused && trimmedQuery.length > 0;
@@ -2353,18 +2557,33 @@ export function IssueMapPage() {
 
 export function NvidiaStrategyPage() {
   const [notes, setNotes] = useNotes();
+  const [nvidiaContextItems, addNvidiaContextItem, removeNvidiaContextItem] =
+    useNvidiaContextLibrary();
   const [followUp, setPriority] = useFollowUp();
   const [collections, , , , toggleCollectionItem] = useCollections();
   const [nvidiaNoteText, setNvidiaNoteText] = useState("");
+  const [selectedContextFile, setSelectedContextFile] = useState<File | null>(null);
+  const [contextScope, setContextScope] =
+    useState<NvidiaContextScope>("library-and-context");
+  const [contextText, setContextText] = useState("");
   const nvidiaNotes = useMemo(
     () => notes.filter((note) => note.tag === "NVIDIA Strategy"),
     [notes],
+  );
+  const nvidiaContextAnchorIds = useMemo(
+    () => nvidiaContextItems.map(getNvidiaContextAnchorId),
+    [nvidiaContextItems],
   );
   const nvidiaNoteAnchorIds = useMemo(
     () => nvidiaNotes.map(getNoteAnchorId),
     [nvidiaNotes],
   );
-  const highlightedNoteId = useHashHighlight(nvidiaNoteAnchorIds);
+  const nvidiaAnchorIds = useMemo(
+    () => [...nvidiaNoteAnchorIds, ...nvidiaContextAnchorIds],
+    [nvidiaNoteAnchorIds, nvidiaContextAnchorIds],
+  );
+  const collectionList = useMemo(() => orderedCollections(collections), [collections]);
+  const highlightedItemId = useHashHighlight(nvidiaAnchorIds);
 
   function addNvidiaNote() {
     const trimmed = nvidiaNoteText.trim();
@@ -2389,22 +2608,40 @@ export function NvidiaStrategyPage() {
     setNvidiaNoteText("");
   }
 
+  function addNvidiaFileContext() {
+    if (!selectedContextFile) return;
+    addNvidiaContextItem({
+      title: selectedContextFile.name.replace(/\.[^.]+$/, "").replaceAll("_", " "),
+      type: "file",
+      scope: contextScope,
+      contextText: contextText.trim() || undefined,
+      fileName: selectedContextFile.name,
+      fileSize: selectedContextFile.size,
+      fileType: selectedContextFile.type || undefined,
+      sourceLabel: "Uploaded through NVIDIA Strategy",
+      editedBy: "Admin",
+    });
+    setSelectedContextFile(null);
+    setContextText("");
+    setContextScope("library-and-context");
+  }
+
   return (
     <PageShell activePath="/nvidia-strategy">
       <section className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
         <SectionHeader
           eyebrow="NVIDIA Strategy"
           title="NVIDIA Strategy"
-          copy="A working area for the NVIDIA AI Factory platform thesis, Workbench demand-side wedge, and unresolved strategic questions."
+          copy="A working area for the NVIDIA AI Factory platform thesis, Simulation Engine demand-side wedge, and unresolved strategic questions."
         />
 
-        <div className="mt-6 grid items-start gap-5 lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="mt-6">
           <article className="rounded-md border border-zinc-200 bg-white p-6">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
               Strategic Synthesis
             </p>
             <h3 className="mt-2 text-lg font-semibold">
-              AI Factories + Workbench
+              AI Factories + Simulation Engine
             </h3>
             <p className="mt-4 text-sm leading-7 text-zinc-700">
               AI factories are not the end opportunity. They are the production layer
@@ -2413,7 +2650,7 @@ export function NvidiaStrategyPage() {
               both sides: supply-side AI Factory infrastructure that produces
               intelligence, and demand-side warehouse / logistics systems that
               consume intelligence through simulation, optimization, robotics,
-              automation, and agentic operations. Workbench is the first practical
+              automation, and agentic operations. Simulation Engine is the first practical
               wedge because it turns messy warehouse inputs into a canonical
               operating model and simulation-ready digital twin.
             </p>
@@ -2446,7 +2683,7 @@ export function NvidiaStrategyPage() {
                 driven mainly by people prompting chatbots. It will be driven by
                 machines, agents, robots, warehouses, supply chains, transportation
                 networks, and enterprise systems continuously consuming cognition,
-                memory, simulation, and optimization. That is why Workbench
+                memory, simulation, and optimization. That is why Simulation Engine
                 matters: it is a practical way to create industrial demand for
                 intelligence.
               </p>
@@ -2467,53 +2704,6 @@ export function NvidiaStrategyPage() {
               </div>
             </div>
           </article>
-
-          <article className="rounded-md border border-zinc-200 bg-white p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-lg font-semibold">Strategy Thread</h3>
-                <p className="mt-1 text-sm text-zinc-500">
-                  Save working thoughts without forcing structure.
-                </p>
-              </div>
-            </div>
-            <textarea
-              className="mt-4 min-h-32 w-full rounded border border-zinc-200 bg-zinc-50 p-3 text-sm outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
-              onChange={(event) => setNvidiaNoteText(event.target.value)}
-              placeholder="Add a thought, question, or hypothesis..."
-              value={nvidiaNoteText}
-            />
-            <button
-              className="mt-3 rounded bg-zinc-950 px-4 py-2 text-sm font-medium text-white outline-none transition hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:bg-zinc-300"
-              disabled={!nvidiaNoteText.trim()}
-              onClick={addNvidiaNote}
-              type="button"
-            >
-              Save note
-            </button>
-            {nvidiaNotes.length ? (
-              <div className="mt-5 space-y-3">
-                {nvidiaNotes.map((note) => (
-                  <SavedNoteCard
-                    collections={orderedCollections(collections)}
-                    priority={followUp[getNoteFollowUpKey(note)]?.priority}
-                    collectionNames={orderedCollections(collections)
-                      .filter((collection) => collection.itemKeys.includes(getNoteCollectionKey(note)))
-                      .map((collection) => collection.name)}
-                    highlighted={highlightedNoteId === getNoteAnchorId(note)}
-                    key={note.id}
-                    note={note}
-                    onToggleCollectionItem={(collectionId) =>
-                      toggleCollectionItem(collectionId, getNoteCollectionKey(note))
-                    }
-                    onSetPriority={(priority) =>
-                      setPriority(getNoteFollowUpKey(note), priority)
-                    }
-                  />
-                ))}
-              </div>
-            ) : null}
-          </article>
         </div>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
@@ -2522,7 +2712,7 @@ export function NvidiaStrategyPage() {
               Positioning discipline
             </p>
             <p className="mt-2 text-sm leading-6 text-zinc-700">
-              Workbench should be treated as the first rung, not the whole ladder.
+              Simulation Engine should be treated as the first rung, not the whole ladder.
               Prologis should start with physical infrastructure and data-access
               advantages, earn the right to build a simulation layer, and only
               later pursue broader network orchestration. The strategy is strongest
@@ -2553,6 +2743,183 @@ export function NvidiaStrategyPage() {
               </article>
             ))}
           </div>
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+            <div className="lg:w-2/5">
+              <h3 className="text-lg font-semibold">Context Library</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-500">
+                Add NVIDIA working documents as context only, or keep them visible in
+                the library and available as context.
+              </p>
+              <div className="mt-4 rounded border border-zinc-200 bg-zinc-50 p-4">
+                <label
+                  className="block text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500"
+                  htmlFor="nvidia-context-file"
+                >
+                  File
+                </label>
+                <input
+                  className="mt-2 w-full rounded border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 file:mr-3 file:rounded file:border-0 file:bg-zinc-100 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-zinc-700"
+                  id="nvidia-context-file"
+                  onChange={(event) =>
+                    setSelectedContextFile(event.target.files?.[0] ?? null)
+                  }
+                  type="file"
+                />
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {[
+                    ["library-and-context", "Library + context"],
+                    ["context-only", "Context only"],
+                  ].map(([value, label]) => (
+                    <button
+                      className={`rounded border px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+                        contextScope === value
+                          ? "border-zinc-900 bg-zinc-950 text-white"
+                          : "border-zinc-300 bg-white text-zinc-600 hover:border-zinc-500 hover:text-zinc-950"
+                      }`}
+                      key={value}
+                      onClick={() => setContextScope(value as NvidiaContextScope)}
+                      type="button"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  className="mt-4 min-h-28 w-full rounded border border-zinc-200 bg-white p-3 text-sm outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                  onChange={(event) => setContextText(event.target.value)}
+                  placeholder="Optional context note or pasted excerpt..."
+                  value={contextText}
+                />
+                <button
+                  className="mt-3 rounded bg-zinc-950 px-4 py-2 text-sm font-medium text-white outline-none transition hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:bg-zinc-300"
+                  disabled={!selectedContextFile}
+                  onClick={addNvidiaFileContext}
+                  type="button"
+                >
+                  Add file
+                </button>
+                <p className="mt-3 text-xs leading-5 text-zinc-500">
+                  This local prototype saves the file record and context text in this
+                  browser. It does not upload the file bytes to a server yet.
+                </p>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-semibold text-zinc-900">
+                  NVIDIA documents and saved outputs
+                </h4>
+                <span className="text-xs font-medium text-zinc-500">
+                  {nvidiaContextItems.length} item{nvidiaContextItems.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div className="mt-3 space-y-3">
+                {nvidiaContextItems.map((item) => (
+                  <article
+                    className={`rounded border p-4 transition ${
+                      highlightedItemId === getNvidiaContextAnchorId(item)
+                        ? "border-zinc-900 bg-zinc-50 shadow-sm"
+                        : "border-zinc-200 bg-white"
+                    }`}
+                    id={getNvidiaContextAnchorId(item)}
+                    key={item.id}
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <h5 className="text-sm font-semibold text-zinc-950">
+                          {item.title}
+                        </h5>
+                        <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-zinc-500">
+                          {item.type === "file" ? "File" : "AI Advisor output"} ·{" "}
+                          {item.scope === "library-and-context"
+                            ? "Library + context"
+                            : "Context only"}
+                        </p>
+                      </div>
+                      {!seededNvidiaContextItems.some((seeded) => seeded.id === item.id) ? (
+                        <button
+                          className="self-start rounded border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                          onClick={() => removeNvidiaContextItem(item.id)}
+                          type="button"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    {item.fileName ? (
+                      <p className="mt-3 text-sm text-zinc-600">
+                        {item.fileName}
+                        {item.fileSize ? ` · ${formatFileSize(item.fileSize)}` : ""}
+                      </p>
+                    ) : null}
+                    {item.sourcePath ? (
+                      <p className="mt-2 break-all text-xs text-zinc-500">
+                        {item.sourcePath}
+                      </p>
+                    ) : null}
+                    {item.contextText ? (
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
+                        {item.contextText}
+                      </p>
+                    ) : null}
+                    <p className="mt-3 text-xs text-zinc-400">
+                      Added {formatTimestamp(item.createdAt)}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-semibold">Strategy Thread</h3>
+              <p className="mt-1 text-sm text-zinc-500">
+                Save working thoughts without forcing structure.
+              </p>
+            </div>
+          </div>
+          <textarea
+            className="mt-4 min-h-32 w-full rounded border border-zinc-200 bg-zinc-50 p-3 text-sm outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+            onChange={(event) => setNvidiaNoteText(event.target.value)}
+            placeholder="Add a thought, question, or hypothesis..."
+            value={nvidiaNoteText}
+          />
+          <button
+            className="mt-3 rounded bg-zinc-950 px-4 py-2 text-sm font-medium text-white outline-none transition hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:bg-zinc-300"
+            disabled={!nvidiaNoteText.trim()}
+            onClick={addNvidiaNote}
+            type="button"
+          >
+            Save note
+          </button>
+          {nvidiaNotes.length ? (
+            <div className="mt-5 space-y-3">
+              {nvidiaNotes.map((note) => (
+                <SavedNoteCard
+                  collections={collectionList}
+                  priority={followUp[getNoteFollowUpKey(note)]?.priority}
+                  collectionNames={collectionList
+                    .filter((collection) => collection.itemKeys.includes(getNoteCollectionKey(note)))
+                    .map((collection) => collection.name)}
+                  highlighted={highlightedItemId === getNoteAnchorId(note)}
+                  key={note.id}
+                  note={note}
+                  onToggleCollectionItem={(collectionId) =>
+                    toggleCollectionItem(collectionId, getNoteCollectionKey(note))
+                  }
+                  onSetPriority={(priority) =>
+                    setPriority(getNoteFollowUpKey(note), priority)
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
         </article>
       </section>
     </PageShell>
