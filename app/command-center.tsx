@@ -2079,54 +2079,88 @@ function NvidiaSectionCollaborationNote({
   onUpdate: (sectionId: string, text: string) => void;
 }) {
   const [draft, setDraft] = useState(note?.text ?? "");
+  const [open, setOpen] = useState(Boolean(note?.text?.trim()));
 
   const savedText = note?.text ?? "";
   const hasUnsavedChanges = draft !== savedText;
+  const hasSavedNote = Boolean(savedText.trim());
 
   return (
-    <div className="mt-4 rounded border border-zinc-200 bg-[#fbfbf8] p-4">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
-          Collaboration note
-        </p>
-        {note?.updatedAt ? (
-          <p className="text-xs text-zinc-400">
-            Updated {formatTimestamp(note.updatedAt)}
-          </p>
-        ) : null}
-      </div>
-      <textarea
-        className="mt-3 min-h-20 w-full rounded border border-zinc-200 bg-white p-3 text-sm leading-6 text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
-        onChange={(event) => setDraft(event.target.value)}
-        placeholder="Capture the judgment call: what is wrong, what must be sharper, or what Jensen should pressure-test next..."
-        value={draft}
-      />
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <p className="text-xs text-zinc-400">
-          {hasUnsavedChanges ? "Unsaved changes" : note?.updatedAt ? "Saved" : ""}
-        </p>
-        <button
-          className="rounded bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
-          disabled={!hasUnsavedChanges}
-          onClick={() => onUpdate(sectionId, draft)}
-          type="button"
-        >
-          Save note
-        </button>
-      </div>
+    <div className="mt-4 rounded border border-zinc-200 bg-[#fbfbf8]">
+      <button
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left outline-none transition hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
+        onClick={() => setOpen((current) => !current)}
+        type="button"
+      >
+        <span>
+          <span className="block text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
+            Collaboration note
+          </span>
+          <span className="mt-1 block text-xs text-zinc-400">
+            {hasSavedNote
+              ? `Saved note${note?.updatedAt ? ` · Updated ${formatTimestamp(note.updatedAt)}` : ""}`
+              : "Add note"}
+          </span>
+        </span>
+        <span className="rounded border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-500">
+          {open ? "Collapse" : "Expand"}
+        </span>
+      </button>
+      {open ? (
+        <div className="border-t border-zinc-200 p-4">
+          <textarea
+            className="min-h-20 w-full rounded border border-zinc-200 bg-white p-3 text-sm leading-6 text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Capture the judgment call: what is wrong, what must be sharper, or what Jensen should pressure-test next..."
+            value={draft}
+          />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-xs text-zinc-400">
+              {hasUnsavedChanges ? "Unsaved changes" : hasSavedNote ? "Saved" : ""}
+            </p>
+            <button
+              className="rounded bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+              disabled={!hasUnsavedChanges}
+              onClick={() => onUpdate(sectionId, draft)}
+              type="button"
+            >
+              Save note
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 function NvidiaBackToTopLink() {
   return (
-    <div className="mt-4 flex justify-end">
-      <a
-        className="rounded border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-        href="#nvidia-top"
-      >
-        Back to top
-      </a>
+    <a
+      className="shrink-0 rounded border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+      href="#nvidia-top"
+    >
+      Back to top
+    </a>
+  );
+}
+
+function NvidiaArticleHeading({
+  eyebrow,
+  title,
+}: {
+  eyebrow: string;
+  title: string;
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+          {eyebrow}
+        </p>
+        <h3 className="mt-2 text-lg font-semibold">{title}</h3>
+      </div>
+      <NvidiaBackToTopLink />
     </div>
   );
 }
@@ -3071,12 +3105,10 @@ export function NvidiaStrategyPage() {
         </nav>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-thesis">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-            Thesis
-          </p>
-          <h3 className="mt-2 text-lg font-semibold">
-            Compute commoditizes. Trusted access to physical operations does not.
-          </h3>
+          <NvidiaArticleHeading
+            eyebrow="Thesis"
+            title="Compute commoditizes. Trusted access to physical operations does not."
+          />
           <p className="mt-4 text-sm leading-7 text-zinc-700">
             AI factories make intelligence. It has to run somewhere, and logistics is
             the largest unautomated surface there is. NVIDIA makes the intelligence but
@@ -3098,16 +3130,13 @@ export function NvidiaStrategyPage() {
             onUpdate={updateNvidiaSectionNote}
             sectionId="nvidia-thesis"
           />
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-right-to-play">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-            Right to Play
-          </p>
-          <h3 className="mt-2 text-lg font-semibold">
-            What is ours to defend, and what we are overstating
-          </h3>
+          <NvidiaArticleHeading
+            eyebrow="Right to Play"
+            title="What is ours to defend, and what we are overstating"
+          />
           <div className="mt-4 grid gap-3 lg:grid-cols-3">
             {[
               [
@@ -3138,16 +3167,13 @@ export function NvidiaStrategyPage() {
             onUpdate={updateNvidiaSectionNote}
             sectionId="nvidia-right-to-play"
           />
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-partnership">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-            NVIDIA Partnership
-          </p>
-          <h3 className="mt-2 text-lg font-semibold">
-            Real only if each side removes a constraint the other cannot
-          </h3>
+          <NvidiaArticleHeading
+            eyebrow="NVIDIA Partnership"
+            title="Real only if each side removes a constraint the other cannot"
+          />
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <EditableNvidiaBox
               boxId="nvidia-partnership-nvidia"
@@ -3177,14 +3203,13 @@ export function NvidiaStrategyPage() {
             onUpdate={updateNvidiaSectionNote}
             sectionId="nvidia-partnership"
           />
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-ai-factory">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-            AI Factory Platform
-          </p>
-          <h3 className="mt-2 text-lg font-semibold">Underwrite it, do not narrate it</h3>
+          <NvidiaArticleHeading
+            eyebrow="AI Factory Platform"
+            title="Underwrite it, do not narrate it"
+          />
           <p className="mt-4 text-sm leading-7 text-zinc-700">
             It is investable when the facts are specific: which campus, which power
             path, which design, which named demand, which capital partner, who carries
@@ -3223,14 +3248,13 @@ export function NvidiaStrategyPage() {
             onUpdate={updateNvidiaSectionNote}
             sectionId="nvidia-ai-factory"
           />
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-simulation">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-            Simulation Engine
-          </p>
-          <h3 className="mt-2 text-lg font-semibold">Win one workflow before claiming a platform</h3>
+          <NvidiaArticleHeading
+            eyebrow="Simulation Engine"
+            title="Win one workflow before claiming a platform"
+          />
           <p className="mt-4 text-sm leading-7 text-zinc-700">
             Start narrow: turn messy RFPs and requirements into a canonical model that
             improves design, sharpens cost tradeoffs, and cuts customer response from
@@ -3250,14 +3274,13 @@ export function NvidiaStrategyPage() {
             onUpdate={updateNvidiaSectionNote}
             sectionId="nvidia-simulation"
           />
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-questions">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-            Strategic Questions
-          </p>
-          <h3 className="mt-2 text-lg font-semibold">Questions that should change the strategy if answered honestly</h3>
+          <NvidiaArticleHeading
+            eyebrow="Strategic Questions"
+            title="Questions that should change the strategy if answered honestly"
+          />
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {nvidiaStrategicIssueGroups.map((group) => (
               <article className="rounded border border-zinc-200 bg-zinc-50 p-4" key={group.title}>
@@ -3283,13 +3306,15 @@ export function NvidiaStrategyPage() {
             onUpdate={updateNvidiaSectionNote}
             sectionId="nvidia-questions"
           />
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-library">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <div className="lg:w-2/5">
-              <h3 className="text-lg font-semibold">Context Library</h3>
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-lg font-semibold">Context Library</h3>
+                <NvidiaBackToTopLink />
+              </div>
               <p className="mt-1 text-sm leading-6 text-zinc-500">
                 Add NVIDIA working documents to the shared SharePoint context library.
               </p>
@@ -3432,7 +3457,6 @@ export function NvidiaStrategyPage() {
               </div>
             </div>
           </div>
-          <NvidiaBackToTopLink />
         </article>
 
         <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-notes">
@@ -3443,6 +3467,7 @@ export function NvidiaStrategyPage() {
                 Save working thoughts without forcing structure.
               </p>
             </div>
+            <NvidiaBackToTopLink />
           </div>
           <textarea
             className="mt-4 min-h-32 w-full rounded border border-zinc-200 bg-zinc-50 p-3 text-sm outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
@@ -3480,7 +3505,6 @@ export function NvidiaStrategyPage() {
               ))}
             </div>
           ) : null}
-          <NvidiaBackToTopLink />
         </article>
       </section>
     </PageShell>
@@ -4655,7 +4679,7 @@ function ManualIssueCard({
               onClick={() => setEditingContent((current) => !current)}
               type="button"
             >
-              {editingContent ? "Close" : "Edit"}
+              {editingContent ? "Save" : "Edit"}
             </button>
           </div>
           {editingContent ? (
@@ -4937,7 +4961,7 @@ function IssueCard({
                   onClick={() => setEditingContent((current) => !current)}
                   type="button"
                 >
-                  {editingContent ? "Close" : "Edit"}
+                  {editingContent ? "Save" : "Edit"}
                 </button>
               </div>
               {editingContent ? (
