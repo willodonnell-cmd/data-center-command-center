@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 type SectionId = "external" | "internal" | "growth";
 type ManualSectionId = SectionId | `manual-section:${string}` | "unassigned";
@@ -26,12 +26,18 @@ type IssueContentFields = {
   openSpace: string;
 };
 
+type IssueTrackingFields = {
+  trackingPerson?: string;
+  trackingDate?: string;
+  trackingOutcome?: string;
+};
+
 type EditableMetadata = {
   updatedAt?: string;
   editedBy?: string;
 };
 
-type IssueContentOverride = Partial<IssueContentFields> & {
+type IssueContentOverride = Partial<IssueContentFields & IssueTrackingFields> & {
   metadata?: Partial<Record<keyof IssueContentFields, EditableMetadata>>;
 };
 
@@ -56,6 +62,9 @@ type ManualIssue = {
   discussed?: string;
   openSpace?: string;
   adminNotes?: string;
+  trackingPerson?: string;
+  trackingDate?: string;
+  trackingOutcome?: string;
   createdAt: string;
   updatedAt: string;
   editedBy?: string;
@@ -68,6 +77,9 @@ type ManualIssueFormFields = {
   discussed: string;
   openSpace: string;
   adminNotes: string;
+  trackingPerson: string;
+  trackingDate: string;
+  trackingOutcome: string;
 };
 
 type ManualSection = {
@@ -96,25 +108,33 @@ type Note = {
   editedBy?: string;
 };
 
-type NvidiaContextScope = "context-only" | "library-and-context";
+type NvidiaDocumentVisibility = "context_only" | "library_plus_context";
 
-type NvidiaContextItemType = "file" | "advisor-output";
+type NvidiaContextItemType = "user_upload" | "jensen_output" | "advisor_output";
 
 type NvidiaContextItem = {
   id: string;
   title: string;
-  type: NvidiaContextItemType;
-  scope: NvidiaContextScope;
+  fileName: string;
+  sharePointItemId: string;
+  sharePointDriveId: string;
+  sharePointUrl: string;
+  libraryPath: string;
+  uploadedBy: string;
+  uploadedAt: string;
+  sourceType: NvidiaContextItemType;
+  visibility: NvidiaDocumentVisibility;
+  mimeType: string;
+  sizeBytes: number;
+  status: string;
+  tags?: string[];
   contextText?: string;
-  fileName?: string;
-  fileSize?: number;
-  fileType?: string;
-  sourcePath?: string;
-  sourceLabel?: string;
-  createdAt: string;
-  updatedAt: string;
-  editedBy?: string;
 };
+
+type NvidiaContextDraftItem = Omit<
+  NvidiaContextItem,
+  "sharePointItemId" | "sharePointDriveId" | "sharePointUrl" | "libraryPath" | "uploadedBy"
+>;
 
 type SearchResult = {
   id: string;
@@ -149,7 +169,25 @@ type AdvisorMessage = {
   content: string;
 };
 
+type NvidiaSectionNote = {
+  text: string;
+  updatedAt: string;
+};
+
+type NvidiaSectionNotes = Record<string, NvidiaSectionNote>;
+
+type NvidiaEditableBox = {
+  text: string;
+  updatedAt: string;
+};
+
+type NvidiaEditableBoxes = Record<string, NvidiaEditableBox>;
+
 type CollectionsState = Record<string, Collection>;
+
+function identityState<T>(value: T) {
+  return value;
+}
 
 const enrichmentStorageKey = "data-center-command-center-enrichment-v1";
 const notesStorageKey = "data-center-command-center-notes-v1";
@@ -159,51 +197,77 @@ const contentOverridesStorageKey = "data-center-command-center-content-overrides
 const manualIssuesStorageKey = "data-center-command-center-manual-issues-v1";
 const manualSectionsStorageKey = "data-center-command-center-manual-sections-v1";
 const aiAdvisorStorageKey = "data-center-command-center-ai-advisor-v1";
-const nvidiaContextStorageKey = "data-center-command-center-nvidia-context-v1";
+const nvidiaSectionNotesStorageKey = "data-center-command-center-nvidia-section-notes-v1";
+const nvidiaEditableBoxesStorageKey = "data-center-command-center-nvidia-editable-boxes-v1";
+const nvidiaHiddenContextItemsStorageKey = "data-center-command-center-nvidia-hidden-context-items-v1";
 const nvidiaContextUpdatedEvent = "data-center-command-center-nvidia-context-updated";
 
-const seededNvidiaContextItems: NvidiaContextItem[] = [
+const mcpSeededNvidiaContextItems: NvidiaContextItem[] = [
   {
-    id: "seed-infrastructure-intelligent-economy-v5",
-    title: "Infrastructure for the Intelligent Economy v5",
-    type: "file",
-    scope: "library-and-context",
-    fileName: "Infrastructure_for_the_Intelligent_Economy_v5.docx",
-    sourcePath: "/Users/willodonnell/Desktop/Infrastructure_for_the_Intelligent_Economy_v5.docx",
-    sourceLabel: "Seeded NVIDIA library document",
-    contextText:
-      "Reference document for the NVIDIA AI factory thesis and the broader infrastructure-for-intelligence vision.",
-    createdAt: "2026-06-19T00:00:00.000Z",
-    updatedAt: "2026-06-19T00:00:00.000Z",
-    editedBy: "Seed",
-  },
-  {
-    id: "seed-seven-lenses",
+    id: "01PQE7X2IZSQY6U4G3JVH3DWEUOZXY5PYL",
     title: "Seven Lenses",
-    type: "file",
-    scope: "library-and-context",
     fileName: "Seven_Lenses.docx",
-    sourcePath: "/Users/willodonnell/Desktop/Seven_Lenses.docx",
-    sourceLabel: "Seeded NVIDIA library document",
+    sharePointItemId: "01PQE7X2IZSQY6U4G3JVH3DWEUOZXY5PYL",
+    sharePointDriveId:
+      "b!af0WGmksJUabovYvr3Njq9oBWZqt4UJAhuEHrdeSI2Nse-5Uqc6HQ6XRfPpd4XiD",
+    sharePointUrl:
+      "https://prologis.sharepoint.com/:w:/s/DataCenter/IQAZlDHqcNtNT7HYlHZvjr8LAT8G_4257zZ_Cj1lKLaduSU",
+    libraryPath: "nvidia-strategy/Seven_Lenses.docx",
+    uploadedBy: "Codex SharePoint connector",
+    uploadedAt: "2026-06-22T18:22:00Z",
+    sourceType: "user_upload",
+    visibility: "library_plus_context",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    sizeBytes: 13190,
+    status: "available",
+    tags: ["seed", "NVIDIA Strategy", "AI Factory"],
     contextText:
       "Reference document for shaping the NVIDIA vision through multiple strategic lenses.",
-    createdAt: "2026-06-19T00:00:00.000Z",
-    updatedAt: "2026-06-19T00:00:00.000Z",
-    editedBy: "Seed",
   },
   {
-    id: "seed-the-long-fuse-1",
+    id: "01PQE7X2JPDAVFWB7KSBC35PUF5WENJA6A",
     title: "The Long Fuse 1",
-    type: "file",
-    scope: "library-and-context",
     fileName: "The_Long_Fuse_1.docx",
-    sourcePath: "/Users/willodonnell/Desktop/The_Long_Fuse_1.docx",
-    sourceLabel: "Seeded NVIDIA library document",
+    sharePointItemId: "01PQE7X2JPDAVFWB7KSBC35PUF5WENJA6A",
+    sharePointDriveId:
+      "b!af0WGmksJUabovYvr3Njq9oBWZqt4UJAhuEHrdeSI2Nse-5Uqc6HQ6XRfPpd4XiD",
+    sharePointUrl:
+      "https://prologis.sharepoint.com/:w:/s/DataCenter/IQAvGCpbB-qQRb6-he2I1IPAAUp8C2V_XBoNaeSpMrnyAMc",
+    libraryPath: "nvidia-strategy/The_Long_Fuse_1.docx",
+    uploadedBy: "Codex SharePoint connector",
+    uploadedAt: "2026-06-22T18:19:00Z",
+    sourceType: "user_upload",
+    visibility: "library_plus_context",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    sizeBytes: 43728,
+    status: "available",
+    tags: ["seed", "NVIDIA Strategy", "AI Factory"],
     contextText:
       "Reference document for long-range strategic framing around AI infrastructure, demand formation, and platform timing.",
-    createdAt: "2026-06-19T00:00:00.000Z",
-    updatedAt: "2026-06-19T00:00:00.000Z",
-    editedBy: "Seed",
+  },
+  {
+    id: "01PQE7X2JOH5YUFGZHY5GK3NHARICEXDF7",
+    title: "Infrastructure for the Intelligent Economy v5",
+    fileName: "Infrastructure_for_the_Intelligent_Economy_v5.docx",
+    sharePointItemId: "01PQE7X2JOH5YUFGZHY5GK3NHARICEXDF7",
+    sharePointDriveId:
+      "b!af0WGmksJUabovYvr3Njq9oBWZqt4UJAhuEHrdeSI2Nse-5Uqc6HQ6XRfPpd4XiD",
+    sharePointUrl:
+      "https://prologis.sharepoint.com/:w:/s/DataCenter/IQAuP3FCmyfHTK204IoES4y_AV73xOApcKrLIh-jDd94IJ8",
+    libraryPath: "nvidia-strategy/Infrastructure_for_the_Intelligent_Economy_v5.docx",
+    uploadedBy: "Codex SharePoint connector",
+    uploadedAt: "2026-06-22T18:12:54Z",
+    sourceType: "user_upload",
+    visibility: "library_plus_context",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    sizeBytes: 17964,
+    status: "available",
+    tags: ["seed", "NVIDIA Strategy", "AI Factory"],
+    contextText:
+      "Reference document for the NVIDIA AI factory thesis and the broader infrastructure-for-intelligence vision.",
   },
 ];
 
@@ -590,47 +654,36 @@ const issueSections: IssueSection[] = [
 
 const allIssues = issueSections.flatMap((section) => section.issues);
 
-const nvidiaStrategySections = [
-  {
-    title: "AI Factory Platform",
-    label: "Supply-side",
-    copy:
-      "Modular AI factories, land, power, entitlements, NVIDIA reference design, capital formation, ESA risk sharing, seed-campus execution, and eventual capacity for supply-chain workloads.",
-  },
-  {
-    title: "Simulation Engine / Physical Intelligence OS",
-    label: "Demand-side wedge",
-    copy:
-      "RFP ingestion, canonical warehouse data model, solution-design compiler, labor, space, throughput, CapEx / OpEx modeling, simulation-ready digital twins, and eventual live operating twins. NVIDIA's agentic / Omniverse architecture provides the enabling layer: local and enterprise graphs, simulation, AI analytics, learning systems, autonomous agent runtime, and AI factory execution.",
-  },
-] as const;
-
-const nvidiaConversationSignals = [
-  "NVIDIA is independently seeing the same warehouse and supply-chain gap: fragmented WMS, MES, PLC / control systems, sensors, robots, labor systems, and disconnected data sources.",
-  "NVIDIA's architecture is graph-centric: local agentic graph at the facility layer, enterprise graph at the network layer, semantic and causal relationships, simulation / digital twin, analytics / learning, and enterprise applications.",
-  "Simulation Engine provides the workflow layer NVIDIA does not have: RFP ingestion, warehouse design, labor / space / throughput economics, simulation preparation, and customer-facing use cases.",
-  "Near-term collaboration should stay business-alignment first: Prologis, NVIDIA business-side leaders, Prologis data center team, Ventures / product, and Fulfillment IQ. Do not bring portfolio companies too early.",
-] as const;
-
 const nvidiaStrategicIssueGroups = [
   {
-    title: "AI Factory Platform",
+    title: "AI Factory",
     issues: [
-      "Can Prologis and NVIDIA pair AI factory capacity with identified supply-chain workloads rather than building generic compute capacity?",
-      "Can NVIDIA participation solve real bottlenecks: GPU capacity, reference design, workload credibility, procurement, and AI factory execution, rather than just adding brand value?",
-      "What structure prevents PLD from becoming NVIDIA's balance sheet while still giving customers turnkey access to intelligence?",
+      "Which workloads justify capacity now, and which are generic compute in a supply-chain costume?",
+      "Has NVIDIA committed something scarce, or just signaled?",
+      "What is the minimum support package that makes a campus underwritable without us sponsoring speculative capacity?",
+      "Which one control point do we protect: powered land, customer aggregation, operations, execution, or the intelligence layer? Not all five.",
     ],
   },
   {
-    title: "Simulation Engine / Physical Intelligence OS",
+    title: "Simulation Engine",
     issues: [
-      "Can Simulation Engine prove the smallest valuable wedge: reducing RFP response cost, cycle time, and design risk for 3PLs?",
-      "Can historical anonymized RFP packages create the canonical warehouse data model without requiring live WMS, labor, throughput, sensor, or customer data in Phase 1?",
-      "How does Simulation Engine use NVIDIA's agentic / Omniverse architecture to move from greenfield design to simulation, live operating twins, brownfield reverse-build, and agentic optimization?",
-      "What capabilities should NVIDIA provide versus what Prologis / Simulation Engine must own?",
-      "Can the combined stack become a turnkey supply-chain intelligence platform that Blue Yonder, Manhattan, Altana, Crisp, robotics providers, and other ecosystem players plug into rather than compete with?",
+      "What is the first workflow we win, and what metric proves it?",
+      "Can past RFPs build a useful schema before we depend on live WMS, labor, or sensor data we do not have rights to?",
+      "Design twin to operating twin: is the gate data rights or model fidelity?",
+      "Own the stack, or stay neutral and translate between everyone's tools? They pull opposite ways. This is the decision the page hangs on.",
     ],
   },
+] as const;
+
+const nvidiaPageNavItems = [
+  ["Thesis", "nvidia-thesis"],
+  ["Right to Play", "nvidia-right-to-play"],
+  ["Partnership", "nvidia-partnership"],
+  ["AI Factory", "nvidia-ai-factory"],
+  ["Simulation", "nvidia-simulation"],
+  ["Questions", "nvidia-questions"],
+  ["Library", "nvidia-library"],
+  ["Notes", "nvidia-notes"],
 ] as const;
 
 const navItems = [
@@ -663,6 +716,14 @@ const contentFieldLabels: Array<[keyof IssueContentFields, string, "input" | "te
   ["description", "Short description", "textarea"],
   ["discussed", "What was discussed", "textarea"],
   ["openSpace", "Open questions / solution space", "textarea"],
+];
+
+const trackingFieldLabels: Array<
+  [keyof IssueTrackingFields, string, "input" | "date" | "textarea"]
+> = [
+  ["trackingPerson", "Person", "input"],
+  ["trackingDate", "Date", "date"],
+  ["trackingOutcome", "Outcome", "textarea"],
 ];
 
 const manualIssueSectionOptions: Array<[ManualSectionId, string]> = [
@@ -742,6 +803,9 @@ function compactManualIssue(issue: ManualIssue) {
     ...(issue.discussed?.trim() ? { discussed: issue.discussed.trim() } : {}),
     ...(issue.openSpace?.trim() ? { openSpace: issue.openSpace.trim() } : {}),
     ...(issue.adminNotes?.trim() ? { adminNotes: issue.adminNotes.trim() } : {}),
+    ...(issue.trackingPerson?.trim() ? { trackingPerson: issue.trackingPerson.trim() } : {}),
+    ...(issue.trackingDate?.trim() ? { trackingDate: issue.trackingDate.trim() } : {}),
+    ...(issue.trackingOutcome?.trim() ? { trackingOutcome: issue.trackingOutcome.trim() } : {}),
   };
 
   return compacted;
@@ -794,6 +858,13 @@ function getDisplayedManualIssueContent(issue: ManualIssue) {
   };
 }
 
+function getVisibleTrackingFields(fields?: IssueTrackingFields) {
+  if (!fields) return [];
+  return trackingFieldLabels
+    .map(([field, label]) => [label, fields[field] ?? ""] as const)
+    .filter(([, value]) => value.trim());
+}
+
 function compactContentOverride(fields: IssueContentOverride) {
   const compactedFields = Object.fromEntries(
     contentFieldLabels
@@ -801,6 +872,12 @@ function compactContentOverride(fields: IssueContentOverride) {
       .filter(([, value]) => value?.trim())
       .map(([field, value]) => [field, value?.trim()] as const),
   ) as Partial<IssueContentFields>;
+  const trackingFields = Object.fromEntries(
+    trackingFieldLabels
+      .map(([field]) => [field, fields[field]] as const)
+      .filter(([, value]) => value?.trim())
+      .map(([field, value]) => [field, value?.trim()] as const),
+  ) as IssueTrackingFields;
   const metadata = Object.fromEntries(
     Object.entries(fields.metadata ?? {}).filter(
       ([field]) => compactedFields[field as keyof IssueContentFields],
@@ -809,6 +886,7 @@ function compactContentOverride(fields: IssueContentOverride) {
 
   return {
     ...compactedFields,
+    ...trackingFields,
     ...(metadata && Object.keys(metadata).length ? { metadata } : {}),
   } as IssueContentOverride;
 }
@@ -818,7 +896,8 @@ function compactContentOverrides(overrides: Record<string, IssueContentOverride>
     Object.entries(overrides)
       .map(([issueId, fields]) => [issueId, compactContentOverride(fields)] as const)
       .filter(([, fields]) =>
-        contentFieldLabels.some(([field]) => fields[field]?.trim()),
+        contentFieldLabels.some(([field]) => fields[field]?.trim()) ||
+        trackingFieldLabels.some(([field]) => fields[field]?.trim()),
       ),
   ) as Record<string, IssueContentOverride>;
 }
@@ -1086,6 +1165,9 @@ function buildSearchResults(
         seededContent.discussed,
         seededContent.openSpace,
         ...adminFields,
+        compactedContentOverrides[issue.id]?.trackingPerson ?? "",
+        compactedContentOverrides[issue.id]?.trackingDate ?? "",
+        compactedContentOverrides[issue.id]?.trackingOutcome ?? "",
       ];
       const matchingPart = searchableParts.find((part) =>
         part.toLowerCase().includes(normalizedQuery),
@@ -1142,6 +1224,9 @@ function buildSearchResults(
       ...displayContent.discussed,
       ...displayContent.openSpace,
       issue.adminNotes ?? "",
+      issue.trackingPerson ?? "",
+      issue.trackingDate ?? "",
+      issue.trackingOutcome ?? "",
     ].filter((part) => part.trim());
     const matchingPart = searchableParts.find((part) =>
       part.toLowerCase().includes(normalizedQuery),
@@ -1187,8 +1272,8 @@ function buildSearchResults(
       item.title,
       item.fileName ?? "",
       item.contextText ?? "",
-      item.sourceLabel ?? "",
-      item.sourcePath ?? "",
+      item.sourceType ?? "",
+      item.sharePointUrl ?? "",
     ].filter((part) => part.trim());
     const matchingPart = searchableParts.find((part) =>
       part.toLowerCase().includes(normalizedQuery),
@@ -1199,7 +1284,7 @@ function buildSearchResults(
         id: `nvidia-context-${item.id}`,
         title: item.title,
         section:
-          item.scope === "library-and-context"
+          item.visibility === "library_plus_context"
             ? "NVIDIA Library + Context"
             : "NVIDIA Context",
         href: `/nvidia-strategy#${getNvidiaContextAnchorId(item)}`,
@@ -1227,144 +1312,263 @@ function createSearchExcerpt(text: string, query: string) {
   return `${prefix}${trimmedText.slice(start, end)}${suffix}`;
 }
 
-function useEnrichment() {
-  const [enrichment, setEnrichment] = useState<
-    Record<string, AdminIssueEnrichment>
-  >(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const stored = localStorage.getItem(enrichmentStorageKey);
-      return stored
-        ? (JSON.parse(stored) as Record<string, AdminIssueEnrichment>)
-        : {};
-    } catch {
-      return {};
-    }
-  });
+function readLocalJsonState<T>(storageKey: string, fallback: T) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const stored = localStorage.getItem(storageKey);
+    return stored ? (JSON.parse(stored) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function useSharedJsonState<T>(
+  storageKey: string,
+  fallback: T,
+  compactValue: (value: T) => T = identityState,
+) {
+  const [state, setState] = useState<T>(() => readLocalJsonState(storageKey, fallback));
+  const [sharedLoaded, setSharedLoaded] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem(
-      enrichmentStorageKey,
-      JSON.stringify(compactEnrichment(enrichment)),
-    );
-  }, [enrichment]);
+    let active = true;
+
+    async function loadSharedState() {
+      try {
+        const response = await fetch(
+          `/api/shared-state?key=${encodeURIComponent(storageKey)}`,
+        );
+        const data = (await response.json()) as { value?: T | null };
+        if (!active) return;
+        if (response.ok && data.value !== null && data.value !== undefined) {
+          setState(data.value);
+        }
+      } finally {
+        if (active) setSharedLoaded(true);
+      }
+    }
+
+    loadSharedState();
+    return () => {
+      active = false;
+    };
+  }, [storageKey]);
+
+  useEffect(() => {
+    const compacted = compactValue(state);
+    localStorage.setItem(storageKey, JSON.stringify(compacted));
+    if (!sharedLoaded) return;
+
+    const saveSharedState = window.setTimeout(() => {
+      fetch("/api/shared-state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: storageKey, value: compacted }),
+      }).catch(() => {
+        // Local state remains available if shared persistence is not configured.
+      });
+    }, 250);
+
+    return () => window.clearTimeout(saveSharedState);
+  }, [compactValue, sharedLoaded, state, storageKey]);
+
+  return [state, setState] as const;
+}
+
+function useEnrichment() {
+  const [enrichment, setEnrichment] = useSharedJsonState<
+    Record<string, AdminIssueEnrichment>
+  >(enrichmentStorageKey, {}, compactEnrichment);
 
   return [enrichment, setEnrichment] as const;
 }
 
 function useContentOverrides() {
-  const [contentOverrides, setContentOverrides] = useState<
+  const [contentOverrides, setContentOverrides] = useSharedJsonState<
     Record<string, IssueContentOverride>
-  >(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const stored = localStorage.getItem(contentOverridesStorageKey);
-      return stored
-        ? (JSON.parse(stored) as Record<string, IssueContentOverride>)
-        : {};
-    } catch {
-      return {};
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(
-      contentOverridesStorageKey,
-      JSON.stringify(compactContentOverrides(contentOverrides)),
-    );
-  }, [contentOverrides]);
+  >(contentOverridesStorageKey, {}, compactContentOverrides);
 
   return [contentOverrides, setContentOverrides] as const;
 }
 
 function useManualIssues() {
-  const [manualIssues, setManualIssues] = useState<ManualIssue[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const stored = localStorage.getItem(manualIssuesStorageKey);
-      return stored ? (JSON.parse(stored) as ManualIssue[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(
-      manualIssuesStorageKey,
-      JSON.stringify(compactManualIssues(manualIssues)),
-    );
-  }, [manualIssues]);
+  const [manualIssues, setManualIssues] = useSharedJsonState<ManualIssue[]>(
+    manualIssuesStorageKey,
+    [],
+    compactManualIssues,
+  );
 
   return [manualIssues, setManualIssues] as const;
 }
 
 function useManualSections() {
-  const [manualSections, setManualSections] = useState<ManualSection[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const stored = localStorage.getItem(manualSectionsStorageKey);
-      return stored ? (JSON.parse(stored) as ManualSection[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(
-      manualSectionsStorageKey,
-      JSON.stringify(compactManualSections(manualSections)),
-    );
-  }, [manualSections]);
+  const [manualSections, setManualSections] = useSharedJsonState<ManualSection[]>(
+    manualSectionsStorageKey,
+    [],
+    compactManualSections,
+  );
 
   return [manualSections, setManualSections] as const;
 }
 
 function useNotes() {
-  const [notes, setNotes] = useState<Note[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const stored = localStorage.getItem(notesStorageKey);
-      return stored ? (JSON.parse(stored) as Note[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(notesStorageKey, JSON.stringify(notes));
-  }, [notes]);
+  const [notes, setNotes] = useSharedJsonState<Note[]>(notesStorageKey, []);
 
   return [notes, setNotes] as const;
 }
 
+function useNvidiaSectionNotes() {
+  const [sectionNotes, setSectionNotes] = useSharedJsonState<NvidiaSectionNotes>(
+    nvidiaSectionNotesStorageKey,
+    {},
+  );
+
+  function updateSectionNote(sectionId: string, text: string) {
+    setSectionNotes((current) => {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        const next = { ...current };
+        delete next[sectionId];
+        return next;
+      }
+      return {
+        ...current,
+        [sectionId]: {
+          text,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }
+
+  return [sectionNotes, updateSectionNote] as const;
+}
+
+function useNvidiaEditableBoxes() {
+  const [boxEdits, setBoxEdits] = useSharedJsonState<NvidiaEditableBoxes>(
+    nvidiaEditableBoxesStorageKey,
+    {},
+  );
+
+  function saveBoxEdit(boxId: string, text: string) {
+    setBoxEdits((current) => {
+      const trimmed = text.trim();
+      const next = { ...current };
+      if (!trimmed) {
+        delete next[boxId];
+        return next;
+      }
+      next[boxId] = {
+        text,
+        updatedAt: new Date().toISOString(),
+      };
+      return next;
+    });
+  }
+
+  return [boxEdits, saveBoxEdit] as const;
+}
+
+function isNvidiaContextItem(item: unknown): item is NvidiaContextItem {
+  if (!item || typeof item !== "object") return false;
+  const candidate = item as Partial<NvidiaContextItem>;
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.title === "string" &&
+    typeof candidate.fileName === "string" &&
+    typeof candidate.sharePointItemId === "string" &&
+    typeof candidate.sharePointDriveId === "string" &&
+    typeof candidate.sharePointUrl === "string" &&
+    typeof candidate.libraryPath === "string" &&
+    (candidate.sourceType === "user_upload" ||
+      candidate.sourceType === "jensen_output" ||
+      candidate.sourceType === "advisor_output") &&
+    (candidate.visibility === "context_only" ||
+      candidate.visibility === "library_plus_context")
+  );
+}
+
+function mergeNvidiaContextItems(
+  primaryItems: NvidiaContextItem[],
+  fallbackItems: NvidiaContextItem[],
+) {
+  const primaryIds = new Set(primaryItems.map((item) => item.id));
+  const primaryFileNames = new Set(
+    primaryItems.map((item) => item.fileName.toLowerCase()),
+  );
+
+  return [
+    ...primaryItems,
+    ...fallbackItems.filter(
+      (item) =>
+        !primaryIds.has(item.id) &&
+        !primaryFileNames.has(item.fileName.toLowerCase()),
+    ),
+  ];
+}
+
 function useNvidiaContextLibrary() {
-  const [items, setItems] = useState<NvidiaContextItem[]>(seededNvidiaContextItems);
-  const [loadedStoredItems, setLoadedStoredItems] = useState(false);
+  const [items, setItems] = useState<NvidiaContextItem[]>(mcpSeededNvidiaContextItems);
+  const [hiddenItemIds, setHiddenItemIds] = useSharedJsonState<string[]>(
+    nvidiaHiddenContextItemsStorageKey,
+    [],
+  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const refreshItems = useCallback(async ({ quietConfigError = false } = {}) => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/sharepoint/documents");
+      const data = (await response.json()) as {
+        documents?: unknown[];
+        error?: string;
+      };
+
+      if (!response.ok) {
+        throw new Error(data.error || "Could not load SharePoint documents.");
+      }
+
+      const serverItems = (data.documents ?? []).filter(isNvidiaContextItem);
+      setItems((current) =>
+        mergeNvidiaContextItems(
+          mergeNvidiaContextItems(serverItems, mcpSeededNvidiaContextItems),
+          current,
+        ).filter((item) => !hiddenItemIds.includes(item.id)),
+      );
+    } catch (loadError) {
+      const message =
+        loadError instanceof Error
+          ? loadError.message
+          : "Could not load SharePoint documents.";
+      const isMissingRuntimeConfig = message.includes("SHAREPOINT_");
+      setError(quietConfigError && isMissingRuntimeConfig ? "" : message);
+    } finally {
+      setLoading(false);
+    }
+  }, [hiddenItemIds]);
 
   useEffect(() => {
-    const syncStoredItems = window.setTimeout(() => {
-      try {
-        const stored = localStorage.getItem(nvidiaContextStorageKey);
-        if (stored) {
-          const parsed = JSON.parse(stored) as NvidiaContextItem[];
-          const seededIds = new Set(seededNvidiaContextItems.map((item) => item.id));
-          const userItems = parsed.filter((item) => !seededIds.has(item.id));
-          setItems([...seededNvidiaContextItems, ...userItems]);
-        }
-      } catch {
-        setItems(seededNvidiaContextItems);
-      } finally {
-        setLoadedStoredItems(true);
-      }
+    const loadItems = window.setTimeout(() => {
+      refreshItems({ quietConfigError: true });
     }, 0);
 
-    return () => window.clearTimeout(syncStoredItems);
-  }, []);
+    return () => window.clearTimeout(loadItems);
+  }, [refreshItems]);
 
   useEffect(() => {
-    if (!loadedStoredItems) return;
-    localStorage.setItem(nvidiaContextStorageKey, JSON.stringify(items));
-  }, [items, loadedStoredItems]);
+    const syncSeededItems = window.setTimeout(() => {
+      setItems((current) =>
+        mergeNvidiaContextItems(mcpSeededNvidiaContextItems, current).filter(
+          (item) => !hiddenItemIds.includes(item.id),
+        ),
+      );
+    }, 0);
+
+    return () => window.clearTimeout(syncSeededItems);
+  }, [hiddenItemIds]);
 
   useEffect(() => {
     function syncContextItem(event: Event) {
@@ -1381,15 +1585,51 @@ function useNvidiaContextLibrary() {
     return () => window.removeEventListener(nvidiaContextUpdatedEvent, syncContextItem);
   }, []);
 
-  function addContextItem(
-    item: Omit<NvidiaContextItem, "id" | "createdAt" | "updatedAt">,
-  ) {
-    const now = new Date().toISOString();
+  async function addContextItem({
+    file,
+    visibility,
+    contextText = "",
+    sourceType = "user_upload",
+  }: {
+    file: File;
+    visibility: NvidiaDocumentVisibility;
+    contextText?: string;
+    sourceType?: NvidiaContextItemType;
+  }) {
+    const uploadBody = new FormData();
+    uploadBody.append("file", file, file.name);
+    uploadBody.append("visibility", visibility);
+    uploadBody.append("contextText", contextText);
+    uploadBody.append("sourceType", sourceType);
+
+    const response = await fetch("/api/sharepoint/documents", {
+      method: "POST",
+      body: uploadBody,
+    });
+    const data = (await response.json()) as {
+      document?: unknown;
+      error?: string;
+    };
+
+    if (!response.ok || !isNvidiaContextItem(data.document)) {
+      throw new Error(data.error || "Could not upload file to SharePoint.");
+    }
+
+    setItems((current) => [data.document as NvidiaContextItem, ...current]);
+    window.dispatchEvent(
+      new CustomEvent(nvidiaContextUpdatedEvent, { detail: data.document }),
+    );
+    return data.document as NvidiaContextItem;
+  }
+
+  function addLocalContextItem(item: NvidiaContextDraftItem) {
     const nextItem: NvidiaContextItem = {
       ...item,
-      id: crypto.randomUUID(),
-      createdAt: now,
-      updatedAt: now,
+      sharePointItemId: "",
+      sharePointDriveId: "",
+      sharePointUrl: "",
+      libraryPath: `pending-mcp-sync/${item.fileName}`,
+      uploadedBy: "Local pending MCP sync",
     };
     setItems((current) => [nextItem, ...current]);
     window.dispatchEvent(
@@ -1398,38 +1638,39 @@ function useNvidiaContextLibrary() {
     return nextItem;
   }
 
-  function removeContextItem(itemId: string) {
-    const seededIds = new Set(seededNvidiaContextItems.map((item) => item.id));
-    if (seededIds.has(itemId)) return;
+  function deleteContextItem(itemId: string) {
     setItems((current) => current.filter((item) => item.id !== itemId));
+    setHiddenItemIds((current) =>
+      current.includes(itemId) ? current : [...current, itemId],
+    );
   }
 
-  return [items, addContextItem, removeContextItem] as const;
+  return [
+    items,
+    addContextItem,
+    refreshItems,
+    loading,
+    error,
+    addLocalContextItem,
+    deleteContextItem,
+  ] as const;
 }
 
 function useFollowUp() {
-  const [followUp, setFollowUp] = useState<FollowUpState>(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const stored = localStorage.getItem(followUpStorageKey);
-      const parsed = stored ? (JSON.parse(stored) as Record<string, { marked?: boolean; priority?: "high" | "medium" | "low"; updatedAt?: string }>) : {};
-      return Object.fromEntries(
-        Object.entries(parsed).map(([key, value]) => [
+  const [followUp, setFollowUp] = useSharedJsonState<FollowUpState>(
+    followUpStorageKey,
+    {},
+    (value) =>
+      Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [
           key,
           {
-            priority: value.priority ?? (value.marked ? "medium" : undefined),
-            updatedAt: value.updatedAt ?? new Date().toISOString(),
+            priority: entry.priority,
+            updatedAt: entry.updatedAt ?? new Date().toISOString(),
           },
         ]),
-      ) as FollowUpState;
-    } catch {
-      return {};
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(followUpStorageKey, JSON.stringify(followUp));
-  }, [followUp]);
+      ) as FollowUpState,
+  );
 
   function setPriority(
     key: string,
@@ -1455,19 +1696,10 @@ function useFollowUp() {
 }
 
 function useCollections() {
-  const [collections, setCollections] = useState<CollectionsState>(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const stored = localStorage.getItem(collectionsStorageKey);
-      return stored ? (JSON.parse(stored) as CollectionsState) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(collectionsStorageKey, JSON.stringify(collections));
-  }, [collections]);
+  const [collections, setCollections] = useSharedJsonState<CollectionsState>(
+    collectionsStorageKey,
+    {},
+  );
 
   function createCollection(name: string) {
     const trimmed = name.trim();
@@ -1594,7 +1826,7 @@ const advisorStarterPrompts = [
 function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
-  const [, addNvidiaContextItem] = useNvidiaContextLibrary();
+  const [, addNvidiaContextItem, , , , addLocalNvidiaContextItem] = useNvidiaContextLibrary();
   const [messages, setMessages] = useState<AdvisorMessage[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -1673,18 +1905,38 @@ function AIAdvisorWidget({ pageLabel }: { pageLabel: string }) {
     }
   }
 
-  function saveAdvisorOutput(message: AdvisorMessage) {
+  async function saveAdvisorOutput(message: AdvisorMessage) {
     if (message.role !== "assistant" || pageLabel !== "NVIDIA Strategy") return;
-    addNvidiaContextItem({
-      title: `AI Advisor output - ${formatTimestamp(new Date().toISOString())}`,
-      type: "advisor-output",
-      scope: "library-and-context",
-      contextText: message.content,
-      sourceLabel: "AI Advisor",
-      editedBy: "Admin",
-    });
-    setSavedMessageId(message.id);
-    window.setTimeout(() => setSavedMessageId(""), 2200);
+    const fileName = `ai-advisor-output-${new Date().toISOString().replace(/[:.]/g, "-")}.txt`;
+    const file = new File([message.content], fileName, { type: "text/plain" });
+    const now = new Date().toISOString();
+
+    try {
+      await addNvidiaContextItem({
+        file,
+        visibility: "library_plus_context",
+        contextText: message.content,
+        sourceType: "advisor_output",
+      });
+      setSavedMessageId(message.id);
+      window.setTimeout(() => setSavedMessageId(""), 2200);
+    } catch {
+      addLocalNvidiaContextItem({
+        id: `advisor-output-${crypto.randomUUID()}`,
+        title: `Jensen output - ${formatTimestamp(now)}`,
+        fileName,
+        uploadedAt: now,
+        sourceType: "advisor_output",
+        visibility: "library_plus_context",
+        mimeType: "text/plain",
+        sizeBytes: file.size,
+        status: "pending_mcp_sync",
+        tags: ["Jensen output", "pending MCP sync"],
+        contextText: `${message.content}\n\nPending SharePoint sync. Runtime SharePoint credentials are required for this output to be visible to everyone automatically.`,
+      });
+      setSavedMessageId(message.id);
+      window.setTimeout(() => setSavedMessageId(""), 2200);
+    }
   }
 
   return (
@@ -1815,6 +2067,149 @@ function labelForPath(path: string) {
   if (path === "/notes") return "Notes";
   if (path === "/issue-map" || path === "/") return "Issue Map";
   return "Command Center";
+}
+
+function NvidiaSectionCollaborationNote({
+  sectionId,
+  note,
+  onUpdate,
+}: {
+  sectionId: string;
+  note?: NvidiaSectionNote;
+  onUpdate: (sectionId: string, text: string) => void;
+}) {
+  const [draft, setDraft] = useState(note?.text ?? "");
+
+  const savedText = note?.text ?? "";
+  const hasUnsavedChanges = draft !== savedText;
+
+  return (
+    <div className="mt-4 rounded border border-zinc-200 bg-[#fbfbf8] p-4">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
+          Collaboration note
+        </p>
+        {note?.updatedAt ? (
+          <p className="text-xs text-zinc-400">
+            Updated {formatTimestamp(note.updatedAt)}
+          </p>
+        ) : null}
+      </div>
+      <textarea
+        className="mt-3 min-h-20 w-full rounded border border-zinc-200 bg-white p-3 text-sm leading-6 text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+        onChange={(event) => setDraft(event.target.value)}
+        placeholder="Capture the judgment call: what is wrong, what must be sharper, or what Jensen should pressure-test next..."
+        value={draft}
+      />
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="text-xs text-zinc-400">
+          {hasUnsavedChanges ? "Unsaved changes" : note?.updatedAt ? "Saved" : ""}
+        </p>
+        <button
+          className="rounded bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+          disabled={!hasUnsavedChanges}
+          onClick={() => onUpdate(sectionId, draft)}
+          type="button"
+        >
+          Save note
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NvidiaBackToTopLink() {
+  return (
+    <div className="mt-4 flex justify-end">
+      <a
+        className="rounded border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+        href="#nvidia-top"
+      >
+        Back to top
+      </a>
+    </div>
+  );
+}
+
+function EditableNvidiaBox({
+  boxId,
+  title,
+  text,
+  edits,
+  onSave,
+  className = "rounded border border-zinc-200 bg-zinc-50 p-4",
+  titleClassName = "text-sm font-semibold text-zinc-900",
+  textClassName = "mt-2 text-sm leading-6 text-zinc-700",
+}: {
+  boxId: string;
+  title?: string;
+  text: string;
+  edits: NvidiaEditableBoxes;
+  onSave: (boxId: string, text: string) => void;
+  className?: string;
+  titleClassName?: string;
+  textClassName?: string;
+}) {
+  const savedText = edits[boxId]?.text ?? text;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(savedText);
+
+  return (
+    <div className={className}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          {title ? <h4 className={titleClassName}>{title}</h4> : null}
+          {editing ? (
+            <textarea
+              className="mt-2 min-h-28 w-full rounded border border-zinc-200 bg-white p-3 text-sm leading-6 text-zinc-800 outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+              onChange={(event) => setDraft(event.target.value)}
+              value={draft}
+            />
+          ) : (
+            <p className={title ? textClassName : textClassName.replace("mt-2 ", "")}>
+              {savedText}
+            </p>
+          )}
+        </div>
+        <button
+          aria-label={editing ? "Close editor" : "Edit box"}
+          className="shrink-0 rounded border border-zinc-200 bg-white px-2 py-1 text-xs font-semibold text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          onClick={() => {
+            if (!editing) setDraft(savedText);
+            setEditing((current) => !current);
+          }}
+          type="button"
+        >
+          {editing ? "Close" : "✎"}
+        </button>
+      </div>
+      {editing ? (
+        <div className="mt-3 flex justify-end gap-2">
+          <button
+            className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 transition hover:border-zinc-500 hover:text-zinc-950"
+            onClick={() => {
+              setDraft(savedText);
+              setEditing(false);
+            }}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className="rounded bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+            disabled={draft === savedText}
+            onClick={() => {
+              onSave(boxId, draft);
+              setEditing(false);
+            }}
+            type="button"
+          >
+            Save
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function CommandCenterSearch() {
@@ -2146,6 +2541,9 @@ export function IssueMapPage() {
       discussed: fields.discussed,
       openSpace: fields.openSpace,
       adminNotes: fields.adminNotes,
+      trackingPerson: fields.trackingPerson,
+      trackingDate: fields.trackingDate,
+      trackingOutcome: fields.trackingOutcome,
       createdAt: now,
       updatedAt: now,
       editedBy: "Admin",
@@ -2332,12 +2730,12 @@ export function IssueMapPage() {
                             ...(currentIssueFields.metadata ?? {}),
                           };
 
-                          if (value.trim()) {
+                          if (contentFieldLabels.some(([contentField]) => contentField === field) && value.trim()) {
                             nextMetadata[field] = {
                               updatedAt: new Date().toISOString(),
                               editedBy: "Admin",
                             };
-                          } else {
+                          } else if (contentFieldLabels.some(([contentField]) => contentField === field)) {
                             delete nextMetadata[field];
                           }
 
@@ -2557,15 +2955,24 @@ export function IssueMapPage() {
 
 export function NvidiaStrategyPage() {
   const [notes, setNotes] = useNotes();
-  const [nvidiaContextItems, addNvidiaContextItem, removeNvidiaContextItem] =
-    useNvidiaContextLibrary();
+  const [
+    nvidiaContextItems,
+    ,
+    refreshNvidiaContextItems,
+    nvidiaContextLoading,
+    nvidiaContextError,
+    addLocalNvidiaContextItem,
+    deleteNvidiaContextItem,
+  ] = useNvidiaContextLibrary();
   const [followUp, setPriority] = useFollowUp();
   const [collections, , , , toggleCollectionItem] = useCollections();
+  const [nvidiaSectionNotes, updateNvidiaSectionNote] = useNvidiaSectionNotes();
+  const [nvidiaBoxEdits, saveNvidiaBoxEdit] = useNvidiaEditableBoxes();
   const [nvidiaNoteText, setNvidiaNoteText] = useState("");
   const [selectedContextFile, setSelectedContextFile] = useState<File | null>(null);
-  const [contextScope, setContextScope] =
-    useState<NvidiaContextScope>("library-and-context");
   const [contextText, setContextText] = useState("");
+  const [contextUploadError, setContextUploadError] = useState("");
+  const [contextUploading, setContextUploading] = useState(false);
   const nvidiaNotes = useMemo(
     () => notes.filter((note) => note.tag === "NVIDIA Strategy"),
     [notes],
@@ -2608,150 +3015,283 @@ export function NvidiaStrategyPage() {
     setNvidiaNoteText("");
   }
 
-  function addNvidiaFileContext() {
+  async function addNvidiaFileContext() {
     if (!selectedContextFile) return;
-    addNvidiaContextItem({
-      title: selectedContextFile.name.replace(/\.[^.]+$/, "").replaceAll("_", " "),
-      type: "file",
-      scope: contextScope,
-      contextText: contextText.trim() || undefined,
-      fileName: selectedContextFile.name,
-      fileSize: selectedContextFile.size,
-      fileType: selectedContextFile.type || undefined,
-      sourceLabel: "Uploaded through NVIDIA Strategy",
-      editedBy: "Admin",
-    });
-    setSelectedContextFile(null);
-    setContextText("");
-    setContextScope("library-and-context");
+    setContextUploading(true);
+    setContextUploadError("");
+
+    try {
+      addLocalNvidiaContextItem({
+        id: `pending-${crypto.randomUUID()}`,
+        title: selectedContextFile.name.replace(/\.[^.]+$/, "").replaceAll("_", " "),
+        fileName: selectedContextFile.name,
+        uploadedAt: new Date().toISOString(),
+        sourceType: "user_upload",
+        visibility: "library_plus_context",
+        mimeType: selectedContextFile.type || "application/octet-stream",
+        sizeBytes: selectedContextFile.size,
+        status: "pending_mcp_sync",
+        tags: ["pending MCP sync"],
+        contextText:
+          contextText.trim() ||
+          "Selected locally. Use Codex MCP sync to upload this file to SharePoint.",
+      });
+      setSelectedContextFile(null);
+      setContextText("");
+    } catch (uploadError) {
+      setContextUploadError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "Could not add file to the local list.",
+      );
+    } finally {
+      setContextUploading(false);
+    }
   }
 
   return (
     <PageShell activePath="/nvidia-strategy">
-      <section className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
+      <section className="mx-auto max-w-7xl px-5 py-10 lg:px-8" id="nvidia-top">
         <SectionHeader
           eyebrow="NVIDIA Strategy"
           title="NVIDIA Strategy"
-          copy="A working area for the NVIDIA AI Factory platform thesis, Simulation Engine demand-side wedge, and unresolved strategic questions."
+          copy="A working area for the NVIDIA AI Factory thesis: where Prologis has a right to play, what NVIDIA must contribute, and what demand-side proof points would make the strategy real."
         />
 
-        <div className="mt-6">
-          <article className="rounded-md border border-zinc-200 bg-white p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
-              Strategic Synthesis
-            </p>
-            <h3 className="mt-2 text-lg font-semibold">
-              AI Factories + Simulation Engine
-            </h3>
-            <p className="mt-4 text-sm leading-7 text-zinc-700">
-              AI factories are not the end opportunity. They are the production layer
-              for intelligence. The larger strategic question is where that
-              intelligence gets consumed. Prologis may be able to participate on
-              both sides: supply-side AI Factory infrastructure that produces
-              intelligence, and demand-side warehouse / logistics systems that
-              consume intelligence through simulation, optimization, robotics,
-              automation, and agentic operations. Simulation Engine is the first practical
-              wedge because it turns messy warehouse inputs into a canonical
-              operating model and simulation-ready digital twin.
-            </p>
-            <div className="mt-5 grid gap-3">
-              {nvidiaStrategySections.map((lane) => (
-                <article
-                  className="rounded border border-zinc-200 bg-zinc-50 p-4"
-                  key={lane.title}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <h4 className="text-sm font-semibold text-zinc-900">
-                      {lane.title}
-                    </h4>
-                    <span className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500">
-                      {lane.label}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-sm leading-6 text-zinc-700">
-                    {lane.copy}
-                  </p>
-                </article>
-              ))}
-            </div>
-            <div className="mt-5 rounded border border-zinc-200 bg-[#fbfbf8] p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                Why this matters
-              </p>
-              <p className="mt-2 text-sm leading-6 text-zinc-700">
-                If intelligence becomes an always-on utility, demand will not be
-                driven mainly by people prompting chatbots. It will be driven by
-                machines, agents, robots, warehouses, supply chains, transportation
-                networks, and enterprise systems continuously consuming cognition,
-                memory, simulation, and optimization. That is why Simulation Engine
-                matters: it is a practical way to create industrial demand for
-                intelligence.
-              </p>
-            </div>
-            <div className="mt-5 rounded border border-zinc-200 bg-white p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                What changed from the NVIDIA conversation
-              </p>
-              <div className="mt-3 space-y-3">
-                {nvidiaConversationSignals.map((signal) => (
-                  <p
-                    className="rounded border border-zinc-200 bg-zinc-50 p-3 text-sm leading-6 text-zinc-700"
-                    key={signal}
-                  >
-                    {signal}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </article>
-        </div>
+        <nav className="mt-6 flex gap-2 overflow-x-auto border-y border-zinc-200 py-3">
+          {nvidiaPageNavItems.map(([label, anchorId]) => (
+            <a
+              className="whitespace-nowrap rounded border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+              href={`#${anchorId}`}
+              key={anchorId}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
 
-        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
-          <div className="rounded border border-zinc-200 bg-[#fbfbf8] p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-500">
-              Positioning discipline
-            </p>
-            <p className="mt-2 text-sm leading-6 text-zinc-700">
-              Simulation Engine should be treated as the first rung, not the whole ladder.
-              Prologis should start with physical infrastructure and data-access
-              advantages, earn the right to build a simulation layer, and only
-              later pursue broader network orchestration. The strategy is strongest
-              when the practical wedge and the larger platform thesis reinforce
-              each other.
-            </p>
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-thesis">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            Thesis
+          </p>
+          <h3 className="mt-2 text-lg font-semibold">
+            Compute commoditizes. Trusted access to physical operations does not.
+          </h3>
+          <p className="mt-4 text-sm leading-7 text-zinc-700">
+            AI factories make intelligence. It has to run somewhere, and logistics is
+            the largest unautomated surface there is. NVIDIA makes the intelligence but
+            owns no physical demand. Software can model a warehouse but cannot touch the
+            building, the power, or the yard. Prologis sits on both sides: we develop
+            the campuses that produce intelligence and operate the warehouses that
+            consume it. The bet is the bridge between them.
+          </p>
+          <EditableNvidiaBox
+            boxId="nvidia-thesis-callout"
+            className="mt-5 rounded border border-zinc-200 bg-[#fbfbf8] p-4"
+            edits={nvidiaBoxEdits}
+            onSave={saveNvidiaBoxEdit}
+            text="The risk is two separate bets, powered land and warehouse software, sold as one strategy. Real test: does owning the demand side change how we underwrite the supply side? Name the specific edge, demand signal, faster conversion, cheaper capital, or it is two businesses on one slide."
+            textClassName="text-sm leading-6 text-zinc-700"
+          />
+          <NvidiaSectionCollaborationNote
+            note={nvidiaSectionNotes["nvidia-thesis"]}
+            onUpdate={updateNvidiaSectionNote}
+            sectionId="nvidia-thesis"
+          />
+          <NvidiaBackToTopLink />
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-right-to-play">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            Right to Play
+          </p>
+          <h3 className="mt-2 text-lg font-semibold">
+            What is ours to defend, and what we are overstating
+          </h3>
+          <div className="mt-4 grid gap-3 lg:grid-cols-3">
+            {[
+              [
+                "Physical infrastructure",
+                "Power on a timeline is the scarce asset, not land. Interconnection position, utility relationships, entitlement, and capital to carry years of development before revenue. Hard to replicate at AI-factory scale. But it is a real-estate edge, not an intelligence edge. It wins the campus, not the product inside it.",
+              ],
+              [
+                "Logistics operating context",
+                "We see what compute providers cannot: facility fit, labor, throughput, automation readiness, whether a customer will actually change how they work. It cannot be bought, only accumulated. Today it lives in people's heads. Encode it into the engine or it stays consulting, not a moat.",
+              ],
+              [
+                "Customer access",
+                "We are in the room before the RFP exists. But access is not permission. A lease grants nothing about their data or their workflow. Every data-dependent claim has to earn that trust on its own. Assuming the lease carries it is how this quietly fails.",
+              ],
+            ].map(([title, copy]) => (
+              <EditableNvidiaBox
+                boxId={`nvidia-right-to-play-${title.toLowerCase().replaceAll(" ", "-")}`}
+                edits={nvidiaBoxEdits}
+                key={title}
+                onSave={saveNvidiaBoxEdit}
+                text={copy}
+                title={title}
+              />
+            ))}
           </div>
-          <h3 className="text-lg font-semibold">Strategic Issues to Pressure-Test</h3>
+          <NvidiaSectionCollaborationNote
+            note={nvidiaSectionNotes["nvidia-right-to-play"]}
+            onUpdate={updateNvidiaSectionNote}
+            sectionId="nvidia-right-to-play"
+          />
+          <NvidiaBackToTopLink />
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-partnership">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            NVIDIA Partnership
+          </p>
+          <h3 className="mt-2 text-lg font-semibold">
+            Real only if each side removes a constraint the other cannot
+          </h3>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <EditableNvidiaBox
+              boxId="nvidia-partnership-nvidia"
+              edits={nvidiaBoxEdits}
+              onSave={saveNvidiaBoxEdit}
+              text="Allocation and demand signal, the two things only they can give. Plus a reference architecture we can underwrite and simulation primitives we will not build. Co-marketing does not count."
+              title="What NVIDIA must actually provide"
+            />
+            <EditableNvidiaBox
+              boxId="nvidia-partnership-prologis"
+              edits={nvidiaBoxEdits}
+              onSave={saveNvidiaBoxEdit}
+              text="Powered-land execution they cannot do, logistics context that turns generic compute demand into named workloads, and trusted access to the consumption side, the one thing they cannot manufacture or buy."
+              title="What Prologis must actually provide"
+            />
+          </div>
+          <EditableNvidiaBox
+            boxId="nvidia-partnership-callout"
+            className="mt-4 rounded border border-zinc-200 bg-[#fbfbf8] p-4"
+            edits={nvidiaBoxEdits}
+            onSave={saveNvidiaBoxEdit}
+            text="Test it against an investment memo. Did NVIDIA commit something scarce, engineering, allocation, co-authored blueprints, joint go-to-market, or just signal intent? Scarce commitment means reference partner. Intent means logo #47."
+            textClassName="text-sm leading-6 text-zinc-700"
+          />
+          <NvidiaSectionCollaborationNote
+            note={nvidiaSectionNotes["nvidia-partnership"]}
+            onUpdate={updateNvidiaSectionNote}
+            sectionId="nvidia-partnership"
+          />
+          <NvidiaBackToTopLink />
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-ai-factory">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            AI Factory Platform
+          </p>
+          <h3 className="mt-2 text-lg font-semibold">Underwrite it, do not narrate it</h3>
+          <p className="mt-4 text-sm leading-7 text-zinc-700">
+            It is investable when the facts are specific: which campus, which power
+            path, which design, which named demand, which capital partner, who carries
+            ramp risk. Otherwise it is a compute story on our balance sheet. Rule: one
+            campus should clear an investment committee on its own. Underwrite the
+            shell separately from the compute, never blended.
+          </p>
+          <div className="mt-4 grid gap-3 lg:grid-cols-3">
+            {[
+              [
+                "power-path",
+                "Power path: contracted vs speculative, queue position, and the gap between power-ready and customer-ready that we would carry. Power timing is the constraint, not land.",
+              ],
+              [
+                "demand-proof",
+                "Demand proof: named workloads or customers, not AI demand is large. The bar is a counterparty willing to commit.",
+              ],
+              [
+                "risk-sharing",
+                "Risk sharing: what NVIDIA, customers, or capital partners commit before we build power, in dollars, allocation, or take-or-pay. That is where speculative becomes shared-risk.",
+              ],
+            ].map(([boxId, item]) => (
+              <EditableNvidiaBox
+                boxId={`nvidia-ai-factory-${boxId}`}
+                className="rounded border border-zinc-200 bg-zinc-50 p-3"
+                edits={nvidiaBoxEdits}
+                key={boxId}
+                onSave={saveNvidiaBoxEdit}
+                text={item}
+                textClassName="text-sm leading-6 text-zinc-700"
+              />
+            ))}
+          </div>
+          <NvidiaSectionCollaborationNote
+            note={nvidiaSectionNotes["nvidia-ai-factory"]}
+            onUpdate={updateNvidiaSectionNote}
+            sectionId="nvidia-ai-factory"
+          />
+          <NvidiaBackToTopLink />
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-simulation">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            Simulation Engine
+          </p>
+          <h3 className="mt-2 text-lg font-semibold">Win one workflow before claiming a platform</h3>
+          <p className="mt-4 text-sm leading-7 text-zinc-700">
+            Start narrow: turn messy RFPs and requirements into a canonical model that
+            improves design, sharpens cost tradeoffs, and cuts customer response from
+            months to hours. Real, paid pain today. We win it because we see the RFPs
+            and hold the judgment. The product is the engineering, not the rendering.
+          </p>
+          <EditableNvidiaBox
+            boxId="nvidia-simulation-callout"
+            className="mt-4 rounded border border-zinc-200 bg-[#fbfbf8] p-4"
+            edits={nvidiaBoxEdits}
+            onSave={saveNvidiaBoxEdit}
+            text="Earn the expansion in order, design twin, simulation, operating twin, agentic optimization. Each step unlocked by proving the last: data quality, customer value, workflow ownership, data rights. Do not claim the operating twin before the design twin earns the data. The compounding asset is operational data across many facilities, which no one else can assemble, earned one workflow at a time."
+            textClassName="text-sm leading-6 text-zinc-700"
+          />
+          <NvidiaSectionCollaborationNote
+            note={nvidiaSectionNotes["nvidia-simulation"]}
+            onUpdate={updateNvidiaSectionNote}
+            sectionId="nvidia-simulation"
+          />
+          <NvidiaBackToTopLink />
+        </article>
+
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-questions">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            Strategic Questions
+          </p>
+          <h3 className="mt-2 text-lg font-semibold">Questions that should change the strategy if answered honestly</h3>
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             {nvidiaStrategicIssueGroups.map((group) => (
-              <article
-                className="rounded border border-zinc-200 bg-zinc-50 p-4"
-                key={group.title}
-              >
-                <h4 className="text-sm font-semibold text-zinc-900">
-                  {group.title}
-                </h4>
+              <article className="rounded border border-zinc-200 bg-zinc-50 p-4" key={group.title}>
+                <h4 className="text-sm font-semibold text-zinc-900">{group.title}</h4>
                 <div className="mt-3 space-y-3">
-                  {group.issues.map((issue) => (
-                    <p
-                      className="rounded border border-zinc-200 bg-white p-3 text-sm leading-6 text-zinc-700"
+                  {group.issues.map((issue, issueIndex) => (
+                    <EditableNvidiaBox
+                      boxId={`nvidia-question-${group.title.toLowerCase().replaceAll(" ", "-")}-${issueIndex}`}
+                      className="rounded border border-zinc-200 bg-white p-3"
+                      edits={nvidiaBoxEdits}
                       key={issue}
-                    >
-                      {issue}
-                    </p>
+                      onSave={saveNvidiaBoxEdit}
+                      text={issue}
+                      textClassName="text-sm leading-6 text-zinc-700"
+                    />
                   ))}
                 </div>
               </article>
             ))}
           </div>
+          <NvidiaSectionCollaborationNote
+            note={nvidiaSectionNotes["nvidia-questions"]}
+            onUpdate={updateNvidiaSectionNote}
+            sectionId="nvidia-questions"
+          />
+          <NvidiaBackToTopLink />
         </article>
 
-        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-library">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <div className="lg:w-2/5">
               <h3 className="text-lg font-semibold">Context Library</h3>
               <p className="mt-1 text-sm leading-6 text-zinc-500">
-                Add NVIDIA working documents as context only, or keep them visible in
-                the library and available as context.
+                Add NVIDIA working documents to the shared SharePoint context library.
               </p>
               <div className="mt-4 rounded border border-zinc-200 bg-zinc-50 p-4">
                 <label
@@ -2763,30 +3303,12 @@ export function NvidiaStrategyPage() {
                 <input
                   className="mt-2 w-full rounded border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 file:mr-3 file:rounded file:border-0 file:bg-zinc-100 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-zinc-700"
                   id="nvidia-context-file"
-                  onChange={(event) =>
-                    setSelectedContextFile(event.target.files?.[0] ?? null)
-                  }
+                  onChange={(event) => {
+                    setSelectedContextFile(event.target.files?.[0] ?? null);
+                    setContextUploadError("");
+                  }}
                   type="file"
                 />
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {[
-                    ["library-and-context", "Library + context"],
-                    ["context-only", "Context only"],
-                  ].map(([value, label]) => (
-                    <button
-                      className={`rounded border px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
-                        contextScope === value
-                          ? "border-zinc-900 bg-zinc-950 text-white"
-                          : "border-zinc-300 bg-white text-zinc-600 hover:border-zinc-500 hover:text-zinc-950"
-                      }`}
-                      key={value}
-                      onClick={() => setContextScope(value as NvidiaContextScope)}
-                      type="button"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
                 <textarea
                   className="mt-4 min-h-28 w-full rounded border border-zinc-200 bg-white p-3 text-sm outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
                   onChange={(event) => setContextText(event.target.value)}
@@ -2795,15 +3317,19 @@ export function NvidiaStrategyPage() {
                 />
                 <button
                   className="mt-3 rounded bg-zinc-950 px-4 py-2 text-sm font-medium text-white outline-none transition hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:bg-zinc-300"
-                  disabled={!selectedContextFile}
+                  disabled={!selectedContextFile || contextUploading}
                   onClick={addNvidiaFileContext}
                   type="button"
                 >
-                  Add file
+                  {contextUploading ? "Uploading..." : "Add file"}
                 </button>
+                {contextUploadError ? (
+                  <p className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {contextUploadError}
+                  </p>
+                ) : null}
                 <p className="mt-3 text-xs leading-5 text-zinc-500">
-                  This local prototype saves the file record and context text in this
-                  browser. It does not upload the file bytes to a server yet.
+                  Files are added as library context and synced to SharePoint through MCP.
                 </p>
               </div>
             </div>
@@ -2812,70 +3338,104 @@ export function NvidiaStrategyPage() {
                 <h4 className="text-sm font-semibold text-zinc-900">
                   NVIDIA documents and saved outputs
                 </h4>
-                <span className="text-xs font-medium text-zinc-500">
-                  {nvidiaContextItems.length} item{nvidiaContextItems.length === 1 ? "" : "s"}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-medium text-zinc-500">
+                    {nvidiaContextItems.length} item{nvidiaContextItems.length === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    className="rounded border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                    onClick={refreshNvidiaContextItems}
+                    type="button"
+                  >
+                    Refresh
+                  </button>
+                </div>
               </div>
-              <div className="mt-3 space-y-3">
+              {nvidiaContextLoading ? (
+                <p className="mt-3 rounded border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-500">
+                  Loading SharePoint documents...
+                </p>
+              ) : null}
+              {nvidiaContextError ? (
+                <p className="mt-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  {nvidiaContextError}
+                </p>
+              ) : null}
+              <div className="mt-3 grid gap-3">
                 {nvidiaContextItems.map((item) => (
                   <article
-                    className={`rounded border p-4 transition ${
+                    className={`rounded-md border p-4 transition ${
                       highlightedItemId === getNvidiaContextAnchorId(item)
-                        ? "border-zinc-900 bg-zinc-50 shadow-sm"
-                        : "border-zinc-200 bg-white"
+                        ? "border-zinc-900 bg-[#fbfbf8] shadow-sm"
+                        : "border-zinc-200 bg-white hover:border-zinc-300"
                     }`}
                     id={getNvidiaContextAnchorId(item)}
                     key={item.id}
                   >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <h5 className="text-sm font-semibold text-zinc-950">
-                          {item.title}
-                        </h5>
-                        <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-zinc-500">
-                          {item.type === "file" ? "File" : "AI Advisor output"} ·{" "}
-                          {item.scope === "library-and-context"
-                            ? "Library + context"
-                            : "Context only"}
-                        </p>
+                    <div className="flex gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-zinc-200 bg-zinc-50 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
+                        {item.fileName.split(".").pop()?.slice(0, 4) || "DOC"}
                       </div>
-                      {!seededNvidiaContextItems.some((seeded) => seeded.id === item.id) ? (
-                        <button
-                          className="self-start rounded border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-                          onClick={() => removeNvidiaContextItem(item.id)}
-                          type="button"
-                        >
-                          Remove
-                        </button>
-                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0">
+                            <h5 className="text-sm font-semibold leading-6 text-zinc-950">
+                              {item.sharePointUrl ? (
+                                <a
+                                  className="rounded outline-none transition hover:text-zinc-600 focus-visible:ring-2 focus-visible:ring-zinc-900"
+                                  href={item.sharePointUrl}
+                                  rel="noreferrer"
+                                  target="_blank"
+                                >
+                                  {item.title}
+                                </a>
+                              ) : (
+                                item.title
+                              )}
+                            </h5>
+                            {item.contextText ? (
+                              <p className="mt-1 max-h-12 overflow-hidden text-sm leading-6 text-zinc-600">
+                                {item.contextText}
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {item.sharePointUrl ? (
+                              <a
+                                className="inline-flex rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-zinc-500 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                                href={item.sharePointUrl}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                Open in SharePoint
+                              </a>
+                            ) : null}
+                            <button
+                              aria-label={`Remove ${item.title} from library view`}
+                              className="rounded px-2 py-1.5 text-xs font-medium text-zinc-400 transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                              onClick={() => deleteNvidiaContextItem(item.id)}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-zinc-100 pt-2 text-xs text-zinc-400">
+                          <span className="max-w-full truncate">{item.fileName}</span>
+                          {item.sizeBytes ? <span>{formatFileSize(item.sizeBytes)}</span> : null}
+                          <span>Added {formatTimestamp(item.uploadedAt)}</span>
+                        </div>
+                      </div>
                     </div>
-                    {item.fileName ? (
-                      <p className="mt-3 text-sm text-zinc-600">
-                        {item.fileName}
-                        {item.fileSize ? ` · ${formatFileSize(item.fileSize)}` : ""}
-                      </p>
-                    ) : null}
-                    {item.sourcePath ? (
-                      <p className="mt-2 break-all text-xs text-zinc-500">
-                        {item.sourcePath}
-                      </p>
-                    ) : null}
-                    {item.contextText ? (
-                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
-                        {item.contextText}
-                      </p>
-                    ) : null}
-                    <p className="mt-3 text-xs text-zinc-400">
-                      Added {formatTimestamp(item.createdAt)}
-                    </p>
                   </article>
                 ))}
               </div>
             </div>
           </div>
+          <NvidiaBackToTopLink />
         </article>
 
-        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6">
+        <article className="mt-6 rounded-md border border-zinc-200 bg-white p-6" id="nvidia-notes">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h3 className="text-lg font-semibold">Strategy Thread</h3>
@@ -2920,6 +3480,7 @@ export function NvidiaStrategyPage() {
               ))}
             </div>
           ) : null}
+          <NvidiaBackToTopLink />
         </article>
       </section>
     </PageShell>
@@ -3451,6 +4012,9 @@ function AdminEntryPanel({
     discussed: "",
     openSpace: "",
     adminNotes: "",
+    trackingPerson: "",
+    trackingDate: "",
+    trackingOutcome: "",
   };
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"issue" | "section">("issue");
@@ -3570,6 +4134,31 @@ function AdminEntryPanel({
                 onChange={(value) => updateField("openSpace", value)}
                 value={fields.openSpace}
               />
+              <label className="text-sm font-medium">
+                Person
+                <input
+                  className="mt-2 w-full rounded border border-zinc-200 bg-white p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                  onChange={(event) => updateField("trackingPerson", event.target.value)}
+                  value={fields.trackingPerson}
+                />
+              </label>
+              <label className="text-sm font-medium">
+                Date
+                <input
+                  className="mt-2 w-full rounded border border-zinc-200 bg-white p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                  onChange={(event) => updateField("trackingDate", event.target.value)}
+                  type="date"
+                  value={fields.trackingDate}
+                />
+              </label>
+              <label className="text-sm font-medium md:col-span-2">
+                Outcome
+                <textarea
+                  className="mt-2 min-h-20 w-full rounded border border-zinc-200 bg-white p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                  onChange={(event) => updateField("trackingOutcome", event.target.value)}
+                  value={fields.trackingOutcome}
+                />
+              </label>
               <label className="text-sm font-medium md:col-span-2">
                 Admin notes
                 <textarea
@@ -3773,6 +4362,11 @@ function IssuePresentationCard({
   contentOverride?: IssueContentOverride;
 }) {
   const displayContent = getDisplayedIssueContent(issue, contentOverride);
+  const trackingFields: IssueTrackingFields = {
+    trackingPerson: contentOverride?.trackingPerson,
+    trackingDate: contentOverride?.trackingDate,
+    trackingOutcome: contentOverride?.trackingOutcome,
+  };
   const visibleAdminFields = enrichmentLabels
     .map(([field]) => [field, adminFields?.[field]] as const)
     .filter(([, value]) => value?.trim());
@@ -3804,6 +4398,7 @@ function IssuePresentationCard({
           title="Open questions / solution space"
           items={displayContent.openSpace}
         />
+        <IssueTrackingPanel fields={trackingFields} />
         {visibleAdminFields.length ? (
           <div className="rounded-md border border-zinc-200 bg-[#fbfbf8] p-4">
             <h5 className="text-sm font-semibold">Admin notes</h5>
@@ -4108,9 +4703,15 @@ function ManualIssueCard({
 
 function ManualIssueExpandedContent({ issue }: { issue: ManualIssue }) {
   const displayContent = getDisplayedManualIssueContent(issue);
+  const trackingFields: IssueTrackingFields = {
+    trackingPerson: issue.trackingPerson,
+    trackingDate: issue.trackingDate,
+    trackingOutcome: issue.trackingOutcome,
+  };
   const hasDetail =
     displayContent.discussed.length ||
     displayContent.openSpace.length ||
+    getVisibleTrackingFields(trackingFields).length ||
     issue.adminNotes?.trim();
 
   if (!hasDetail) return null;
@@ -4126,6 +4727,7 @@ function ManualIssueExpandedContent({ issue }: { issue: ManualIssue }) {
           items={displayContent.openSpace}
         />
       ) : null}
+      <IssueTrackingPanel fields={trackingFields} />
       {issue.adminNotes?.trim() ? (
         <div className="rounded-md border border-zinc-200 bg-[#fbfbf8] p-4">
           <h5 className="text-sm font-semibold">Admin notes</h5>
@@ -4205,6 +4807,31 @@ function ManualIssueEditor({
           onChange={(value) => onUpdate({ openSpace: value })}
           value={issue.openSpace ?? ""}
         />
+        <label className="text-sm font-medium">
+          Person
+          <input
+            className="mt-2 w-full rounded border border-zinc-200 bg-white p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+            onChange={(event) => onUpdate({ trackingPerson: event.target.value })}
+            value={issue.trackingPerson ?? ""}
+          />
+        </label>
+        <label className="text-sm font-medium">
+          Date
+          <input
+            className="mt-2 w-full rounded border border-zinc-200 bg-white p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+            onChange={(event) => onUpdate({ trackingDate: event.target.value })}
+            type="date"
+            value={issue.trackingDate ?? ""}
+          />
+        </label>
+        <label className="text-sm font-medium md:col-span-2">
+          Outcome
+          <textarea
+            className="mt-2 min-h-20 w-full rounded border border-zinc-200 bg-white p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+            onChange={(event) => onUpdate({ trackingOutcome: event.target.value })}
+            value={issue.trackingOutcome ?? ""}
+          />
+        </label>
         <label className="text-sm font-medium md:col-span-2">
           Admin notes
           <textarea
@@ -4238,12 +4865,17 @@ function IssueCard({
   presentationMode?: boolean;
   adminFields?: AdminIssueEnrichment;
   contentOverride?: IssueContentOverride;
-  onUpdateContent: (field: keyof IssueContentFields, value: string) => void;
+  onUpdateContent: (field: keyof (IssueContentFields & IssueTrackingFields), value: string) => void;
   onToggle: () => void;
 }) {
   const [editingContent, setEditingContent] = useState(false);
   const displayContent = getDisplayedIssueContent(issue, contentOverride);
   const editedContentLabels = getEditedContentLabels(contentOverride);
+  const trackingFields: IssueTrackingFields = {
+    trackingPerson: contentOverride?.trackingPerson,
+    trackingDate: contentOverride?.trackingDate,
+    trackingOutcome: contentOverride?.trackingOutcome,
+  };
   const visibleAdminFields = enrichmentLabels
     .map(([field]) => [field, adminFields?.[field]] as const)
     .filter(([, value]) => value?.trim());
@@ -4333,6 +4965,7 @@ function IssueCard({
               title="Open questions / solution space"
               items={displayContent.openSpace}
             />
+            <IssueTrackingPanel fields={trackingFields} />
             {visibleAdminFields.length ? (
               <div className="rounded-md border border-zinc-200 bg-[#fbfbf8] p-4">
               <h5 className="text-sm font-semibold">
@@ -4414,7 +5047,7 @@ function IssueContentEditor({
 }: {
   issue: Issue;
   contentOverride?: IssueContentOverride;
-  onUpdate: (field: keyof IssueContentFields, value: string) => void;
+  onUpdate: (field: keyof (IssueContentFields & IssueTrackingFields), value: string) => void;
 }) {
   const seededContent = getSeededIssueContent(issue);
 
@@ -4473,8 +5106,61 @@ function IssueContentEditor({
             </div>
           );
         })}
+        <div className="rounded border border-zinc-200 bg-white p-3 md:col-span-2">
+          <p className="text-sm font-medium">Tracking</p>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            {trackingFieldLabels.map(([field, label, control]) => {
+              const value = contentOverride?.[field] ?? "";
+              return (
+                <label
+                  className={`text-sm font-medium ${control === "textarea" ? "md:col-span-2" : ""}`}
+                  key={field}
+                >
+                  {label}
+                  {control === "textarea" ? (
+                    <textarea
+                      className="mt-2 min-h-20 w-full rounded border border-zinc-200 bg-zinc-50 p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                      onChange={(event) => onUpdate(field, event.target.value)}
+                      value={value}
+                    />
+                  ) : (
+                    <input
+                      className="mt-2 w-full rounded border border-zinc-200 bg-zinc-50 p-3 text-sm font-normal outline-none transition focus:border-zinc-500 focus:ring-2 focus:ring-zinc-200"
+                      onChange={(event) => onUpdate(field, event.target.value)}
+                      type={control === "date" ? "date" : "text"}
+                      value={value}
+                    />
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </section>
+  );
+}
+
+function IssueTrackingPanel({ fields }: { fields?: IssueTrackingFields }) {
+  const visibleFields = getVisibleTrackingFields(fields);
+  if (!visibleFields.length) return null;
+
+  return (
+    <div className="rounded-md border border-zinc-200 bg-[#fbfbf8] p-4">
+      <h5 className="text-sm font-semibold">Tracking</h5>
+      <div className="mt-3 space-y-3">
+        {visibleFields.map(([label, value]) => (
+          <div className="rounded border border-zinc-200 bg-white p-3" key={label}>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">
+              {label}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-zinc-700">
+              {value}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
